@@ -13,6 +13,8 @@ export interface PendingLogin {
   test?: boolean;
   /** Tauri loopback port; the callback issues a one-time exchange code to 127.0.0.1:{port}/callback. */
   loopbackPort?: number;
+  /** S256 challenge from the desktop app; its exchange must then bring the verifier. */
+  loopbackChallenge?: string;
   /** Actor that initiated a test login (oidc_only guard: test login succeeded in this console session). */
   actorId?: string;
   /**

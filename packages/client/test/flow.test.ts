@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeIdp } from "./fake-idp.js";
 import { MemorySettingsStore } from "../src/index.js";
+import { codeChallengeS256 } from "../src/pkce.js";
 import { loginViaBrowser, startHarness, type Harness } from "./harness.js";
 
 let idp: FakeIdp;
@@ -143,6 +144,24 @@ describe("OIDC login flow (Phase 2/3)", () => {
     const again = await fetch(h.base + "/auth/oidc/exchange", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: m![1] }) });
     expect(again.status).toBe(400);
     const bad = await fetch(h.base + "/auth/oidc/start?loopback_port=80", { redirect: "manual" });
+    expect(bad.status).toBe(400);
+  });
+
+  it("Tauri loopback with a code challenge: the code is worth nothing without the verifier", async () => {
+    const verifier = "v".repeat(43);
+    const signIn = async () => {
+      const r = await loginViaBrowser(h.base, `/auth/oidc/start?loopback_port=50123&code_challenge=${codeChallengeS256(verifier)}`);
+      return decodeURIComponent(/callback\?code=([^"&]+)/.exec(r.body)![1]!);
+    };
+    const exchange = (body: object) =>
+      fetch(h.base + "/auth/oidc/exchange", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const code = await signIn();
+    expect((await exchange({ code })).status).toBe(400);
+    // One try only.
+    expect((await exchange({ code, code_verifier: verifier })).status).toBe(400);
+    expect((await exchange({ code: await signIn(), code_verifier: "w".repeat(43) })).status).toBe(400);
+    expect((await exchange({ code: await signIn(), code_verifier: verifier })).status).toBe(200);
+    const bad = await fetch(h.base + "/auth/oidc/start?loopback_port=50123&code_challenge=short", { redirect: "manual" });
     expect(bad.status).toBe(400);
   });
 });

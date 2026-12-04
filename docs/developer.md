@@ -26,11 +26,11 @@ The test stack listens on http://localhost:18080 (`/auth/` authentik, `/vibe-aut
 | Route | Purpose |
 |---|---|
 | `GET /status` | mode, IdP name/reachability, whether local login is visible |
-| `GET /oidc/start?return_to=&test=1&loopback_port=` | builds the authorization URL (PKCE S256, state, nonce; 5-min pending store) |
+| `GET /oidc/start?return_to=&test=1&loopback_port=&code_challenge=` | builds the authorization URL (PKCE S256, state, nonce; 5-min pending store). `code_challenge` (with `loopback_port`, optional): S256 of a secret only the desktop app has |
 | `GET /oidc/callback` | code exchange (client_secret_basic + code_verifier), ID-token validation (iss/aud/exp/nonce/at_hash), userinfo fallback, MFA `amr` check, link/JIT, session create |
 | `POST /oidc/backchannel` | OIDC back-channel logout: validates the logout token, ends sessions by sid/sub/user, revokes (D16) |
 | `GET|POST /oidc/logout` | destroys the session, RP-initiated logout with `id_token_hint` |
-| `POST /oidc/exchange` | Tauri loopback: one-time code → bearer token |
+| `POST /oidc/exchange` | Tauri loopback: one-time code → bearer token. Needs `code_verifier` if the start had a `code_challenge` |
 | `GET|PUT /settings`, `POST /settings/test` | admin-only settings API with mode guards |
 
 `discovery.ts` fetches the well-known document through `VIBE_OIDC_INTERNAL_BASE` when set, validates the returned issuer against the public one, rewrites server-to-server endpoints to the internal base and sends `X-Forwarded-Host/Proto` so authentik computes the public issuer (§2.6). `authorization_endpoint` and `end_session_endpoint` are never rewritten.
