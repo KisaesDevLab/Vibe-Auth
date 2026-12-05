@@ -113,6 +113,7 @@ export interface AuthStatus {
 }
 
 interface LoopbackSession {
+  challenge?: string;
   user: VibeUser;
   identity: SessionIdentity;
 }
@@ -448,6 +449,10 @@ export class VibeAuth {
       if (!this.loopbackPortOk(port)) return json(400, { error: "invalid_loopback_port" });
       loopbackPort = port;
     }
+    const loopbackChallenge = loopbackPort ? (query.get("code_challenge") ?? undefined) : undefined;
+    if (loopbackChallenge !== undefined && !/^[A-Za-z0-9_-]{43}$/.test(loopbackChallenge)) {
+      return json(400, { error: "invalid_code_challenge" });
+    }
 
     const provider = await this.ensureProvider();
     if (!provider) {
@@ -477,6 +482,7 @@ export class VibeAuth {
       returnTo: safeReturnTo(query.get("return_to"), this.opts.defaultReturnTo ?? this.basePath + "/"),
       test,
       loopbackPort,
+      loopbackChallenge,
       actorId,
       reauth: reauth || undefined,
       userId: reauthUserId,
@@ -653,7 +659,7 @@ export class VibeAuth {
 
     if (pending.loopbackPort) {
       await success();
-      const code = this.loopback.issue({ user: linked.user, identity });
+      const code = this.loopback.issue({ user: linked.user, identity, challenge: pending.loopbackChallenge });
       const url = `http://127.0.0.1:${pending.loopbackPort}/callback?code=${encodeURIComponent(code)}`;
       return html(200, loopbackHandoffPage({ url }));
     }
@@ -742,6 +748,10 @@ export class VibeAuth {
     if (!code) return json(400, { error: "missing_code" });
     const s = this.loopback.redeem(code);
     if (!s) return json(400, { error: "invalid_or_expired_code" });
+    // Another program on the PC may have caught the code; only the app that started has the verifier.
+    if (s.challenge && codeChallengeS256(String(body.code_verifier ?? "")) !== s.challenge) {
+      return json(400, { error: "invalid_code_verifier" });
+    }
     if (this.session.issueToken) {
       const t = await this.session.issueToken(s.user, s.identity);
       return json(200, { token: t.token, expiresAt: t.expiresAt, user: { id: s.user.id, email: s.user.email, name: s.user.name, role: s.user.role } });
