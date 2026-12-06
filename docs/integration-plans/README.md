@@ -46,7 +46,7 @@ Both were errors in a written plan, caught while implementing. Check them on eve
 |---|---|---|---|---|---|
 | 0 | Trial Balance | (reference, shipped) | Express + JWT | — | done, image `sha-51331d9` |
 | 1 | Time & Billing | `vibe-time-billing.md` | Express + Redis sessions, Tauri | 3–4 h | planned |
-| 2 | MyBooks | `mybooks.md` | Express + JWT | 3 h | planned |
+| 2 | MyBooks | `mybooks.md` | Express + JWT | 3 h | implemented 2026-12-05, `both` mode only, no break-glass (owner); merged: `kisaes-gl-engine` PR #157, `Vibe-MyBooks` PR #291, `Vibe-Appliance` PR #26. Deviations from the plan are in its header |
 | 3 | AI Router | `vibe-ai-router.md` | Fastify + memory sessions | 2 h | planned |
 | — | **all products** | `break-glass-and-rollout-risks.md` | — | read first | cross-product register: how break-glass behaves in every product, and the Appliance risks that grow with each SSO product (2026-09-19) |
 | 4 | Tax Research Chat | `vibe-tax-research-chat.md` | Express + JWT | 2–3 h | implemented on branch `feat/sso-vibe-auth`, hardened 2026-09-20 (`4f54cd2`, `d3ef860`); not merged, no pull request yet |
@@ -61,6 +61,7 @@ Both were errors in a written plan, caught while implementing. Check them on eve
 | 13 | Payroll & Time | `vibe-payroll-time.md` | Express + JWT, kiosk realm untouched | 4–5 h | implemented 2026-09-20 (`Vibe-Payroll-Time` PR #3, `Vibe-Appliance` PR #9); **exit gate not met** — fake-IdP suite green and `breakglassCommand` verified inside the built image, but no real-browser or real-authentik sign-in yet. The plan as written had two errors that would have shipped broken; see its header |
 | 14 | Printer | `vibe-printer.md` | no users; edge gate only | 0 h product | decided: no in-app SSO |
 | 15 | Transaction Converter | `vibe-transaction-convertor.md` | Express + Postgres sessions, single image | 2–3 h | planned |
+| 16 | Notes | (no plan; built on Vibe Auth from the start) | Express, desktop app + admin site | — | implemented 2026-12-04 in `Vibe-Notes` (`server/src/auth/sso.ts`, client package 1.0.25): Vibe Auth is its only sign-in apart from the local `vibe-breakglass` admin; a sign-in links to a person an admin added, by email, never JIT. Appliance manifest `vibe-notes.json` (`requiredApps: ["vibe-auth"]`, `minBroker` 1.0.20) merged in `Vibe-Appliance` PR #25. No release tag yet; exit gate not recorded here |
 
 Products on a different box from Vibe Auth: see `remote-broker.md` (not supported yet; gap analysis and design).
 
