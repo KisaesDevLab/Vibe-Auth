@@ -4,6 +4,27 @@ Repo `myBooks` · slug `vibe-mybooks` · Express 4 + **stateless JWT** (HS256 ac
 
 Variant: **Express + stateless JWT → Trial Balance pattern**. Read `README.md`, `../INTEGRATION-PLAN.md` §1–§2, §4.2.
 
+> **Status 2026-12-05: implemented, `both` mode only**, in review: engine KisaesDevLab/kisaes-gl-engine#157, MyBooks
+> KisaesDevLab/Vibe-MyBooks#291, Appliance KisaesDevLab/Vibe-Appliance#26. What changed from the plan below:
+>
+> - **Where the code is.** MyBooks's API now lives in the engine submodule (`engine/packages/api`, the `kisaes-gl-engine` repo),
+>   so the paths in §0 are under `engine/`. The engine gained only a product-neutral hook
+>   (`services/auth-extension.ts`: mount `/auth`, allowlist exemption for the back-channel, a revocation check in
+>   `authenticate()`) and migration `0300_vibe_auth.sql`. All Vibe Auth code is a MyBooks workspace package,
+>   `packages/sso` (the API image's entry point, `packages/sso/src/server.ts`, which then starts the engine).
+> - **`both` only, no break-glass** (owner): MyBooks always keeps its own sign-in (password, passkey, magic link,
+>   2FA, client users, the client portal) as the backup. `VIBE_AUTH_MODE=oidc_only` is read as `both`; no
+>   `guardLocalLogin`; no break-glass account. The manifest's `breakglassCommand` is MyBooks's own offline
+>   `packages/sso/bin/breakglass.mjs` (`ensure` exits 1, `status` says why), so `vibe identity register` warns that
+>   break-glass is not ready and the Appliance keeps refusing `oidc_only` for MyBooks, which is intended.
+> - **`/auth/status` answers before registration** (mode `local`), as the Appliance's registration probe requires. `/auth/settings*` answers 404
+>   (settings come from the Appliance).
+> - **Roles** are set only when single sign-on creates a user (`syncRoles: false`); an existing user keeps their
+>   MyBooks role. New users get no email and an unusable password (Forgot password is their backup).
+> - **Routing.** The SPA owns `/auth/magic` (the emailed magic-link page), so the console manifest routes
+>   `/auth/oidc/*`, `/auth/status`, `/auth/me` and `/auth/settings[/*]` to the API one at a time, not `/auth/*`.
+> - **Sign-out** is `POST /auth/oidc/logout?local=1` (as Trial Balance), POST only.
+
 > **Break-glass review, 2026-09-19.** zod `.email()` rejects `vibe-breakglass@localhost`. **Five failed attempts lock a non-super-admin
 > permanently** (`auth.service.ts:435,450-457`); the break-glass account is `owner`, not `is_super_admin`, and an
 > SSO-provisioned `owner` cannot unlock it either — create it so a lockout cannot be permanent. If 2FA is enabled with no
