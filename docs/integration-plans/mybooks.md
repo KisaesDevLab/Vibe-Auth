@@ -4,8 +4,10 @@ Repo `myBooks` · slug `vibe-mybooks` · Express 4 + **stateless JWT** (HS256 ac
 
 Variant: **Express + stateless JWT → Trial Balance pattern**. Read `README.md`, `../INTEGRATION-PLAN.md` §1–§2, §4.2.
 
-> **Status 2026-12-05: implemented, `both` mode only**, in review: engine KisaesDevLab/kisaes-gl-engine#157, MyBooks
-> KisaesDevLab/Vibe-MyBooks#291, Appliance KisaesDevLab/Vibe-Appliance#26. What changed from the plan below:
+> **Status 2026-12-06: merged, `both` mode only**: engine KisaesDevLab/kisaes-gl-engine#157, MyBooks
+> KisaesDevLab/Vibe-MyBooks#291 and #300 (on `release/engine-compat`, the next MyBooks release), Appliance
+> KisaesDevLab/Vibe-Appliance#26. What changed from the plan below (§E's `LoginPanel` on `LoginPage.tsx`, the
+> `/login/local` route and §D's `guardLocalLogin` were not built):
 >
 > - **Where the code is.** MyBooks's API now lives in the engine submodule (`engine/packages/api`, the `kisaes-gl-engine` repo),
 >   so the paths in §0 are under `engine/`. The engine gained only a product-neutral hook
@@ -23,6 +25,13 @@ Variant: **Express + stateless JWT → Trial Balance pattern**. Read `README.md`
 >   MyBooks role. New users get no email and an unusable password (Forgot password is their backup).
 > - **Routing.** The SPA owns `/auth/magic` (the emailed magic-link page), so the console manifest routes
 >   `/auth/oidc/*`, `/auth/status`, `/auth/me` and `/auth/settings[/*]` to the API one at a time, not `/auth/*`.
+> - **Firm sign-in has its own page, `/login/firm`** (owner 2026-12-06). MyBooks's `/login` is shared with client
+>   and tenant users, so it never shows the "Sign in with <firm>" button; staff bookmark `…/mybooks/login/firm`.
+>   There is no `/login/local` and no `LoginPanel`: the firm page is a MyBooks page (`FirmLoginPage.tsx`) that reads
+>   `/auth/status` and links to `/auth/oidc/start`. The token hand-off still lands on `/login#sso_token=…`.
+> - **Which sign-in page to go back to.** After a firm sign-in the browser remembers it (localStorage
+>   `signInPage=firm`); sign-out, an expired session and a signed-out visit go to `/login/firm`. A MyBooks sign-in
+>   (password, passkey, magic link) clears it, so those users go back to `/login`.
 > - **Sign-out** is `POST /auth/oidc/logout?local=1` (as Trial Balance), POST only.
 
 > **Break-glass review, 2026-09-19.** zod `.email()` rejects `vibe-breakglass@localhost`. **Five failed attempts lock a non-super-admin
