@@ -440,7 +440,13 @@ async function main() {
     check(`step-up ${round}: authentik asks for the code again`, asked >= 1, `codes answered: ${asked}; ${step.res.status} ${step.url}`);
     check(`step-up ${round}: the product session survives with a fresh marker`, after.status === 200 && new Date(after.body.lastStepUpAt) >= new Date(at), `${after.status} ${JSON.stringify(after.body)}`);
     check(`step-up ${round}: the session follows authentik's new session`, !!after.body.oidcSid && after.body.oidcSid !== before.body.oidcSid, `${before.body.oidcSid} -> ${after.body.oidcSid}`);
-    check(`step-up ${round}: authentik's logout of the old session was held, then dropped`, Array.isArray(evs) && evs.some((e) => e.type === "vibe.auth.logout.held") && evs.some((e) => e.type === "vibe.auth.session.rebound"), JSON.stringify(evs));
+    // authentik's back-channel logout for the old session races the callback: before it, the engine
+    // holds it and drops it at the rebind; after it, the old sid is already superseded and only
+    // that sid is ended (engine.ts, handleBackchannel). Either order keeps the session (checked above).
+    const rebound = Array.isArray(evs) && evs.some((e) => e.type === "vibe.auth.session.rebound");
+    const held = Array.isArray(evs) && evs.some((e) => e.type === "vibe.auth.logout.held");
+    const superseded = Array.isArray(evs) && evs.some((e) => e.type === "vibe.auth.logout" && e.how === "superseded" && e.sid === before.body.oidcSid);
+    check(`step-up ${round}: authentik's logout of the old session was held then dropped, or ended only the superseded session`, rebound && (held || superseded), JSON.stringify(evs));
     if (round === 1) await sleep(12_000); // past the window again
   }
   // Inside the window: no new code asked, and the step-up still counts.
