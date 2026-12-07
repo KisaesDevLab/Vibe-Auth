@@ -230,6 +230,8 @@ check. Anchors are in the product repository named in the first column.
 
 ## D. Follow-up work, by owner
 
+> **Status 2026-12-06.** Every pull request listed below has been merged except **1099 #7** (break-glass hardening), which is still open. The Appliance's break-glass verification (D33) is on Vibe-Appliance main for the `oidc_only` guard and the console pill; `vibe identity status`, the "unverified" state, "not provided" products (MyBooks), the warning and the re-check after a restore are in Vibe-Appliance PR #29 (draft). Current per-product status: the table in `README.md`.
+
 ### Status, 2026-09-20
 
 **Update, later the same day.** Client and broker are released as **v1.0.7** (v1.0.6 plus a broker start-up fix: on a fresh install the broker could capture authentik's scope mappings before the email mapping existed, and every sign-in then failed with `no_email`). Every branch below now has a pull request with green CI, **none merged**: Appliance #10, Trial Balance #9, 1099 #7, 1040 #1, Tax Research Chat #11, Sentinel #1. Sentinel's also replaces its `file:` dependency on a sibling checkout with the published package and fixes the one test that had kept its main CI red since August. Appliance #9 (Payroll & Time, another session) edits the same manifest validation test as #10; merge one, then rebase the other.
