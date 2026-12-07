@@ -26,6 +26,8 @@ export interface LinkInput {
   vocabulary: RoleVocabulary;
   /** When true, role is re-evaluated on every login and written back if changed. */
   syncRoles: boolean;
+  /** Refuse (`no_role`) when the claims resolve to no role, even for a linked user (1.0.28, opt-in). */
+  requireResolvedRole?: boolean;
   ip?: string;
 }
 
@@ -72,6 +74,7 @@ export async function linkOrProvision(users: UserAdapter, identities: IdentitySt
     const user = await users.findById(existing.userId);
     if (user) {
       if (!user.active) return { ok: false, reason: "inactive" };
+      if (i.requireResolvedRole && !resolution.role) return { ok: false, reason: "no_role" };
       await identities.touch(i.issuer, i.subject, now);
       let role = user.role;
       if (i.syncRoles && resolution.role && resolution.role !== user.role) role = await syncRole(users, audit, user, resolution.role, resolution.source, i.vocabulary);
@@ -88,6 +91,7 @@ export async function linkOrProvision(users: UserAdapter, identities: IdentitySt
   const byEmail = await users.findByEmail(email);
   if (byEmail) {
     if (!byEmail.active) return { ok: false, reason: "inactive" };
+    if (i.requireResolvedRole && !resolution.role) return { ok: false, reason: "no_role" };
     await identities.link({ userId: byEmail.id, issuer: i.issuer, subject: i.subject, email, emailVerified: true, lastLoginAt: now });
     await audit("vibe.auth.user.linked", { user_id: byEmail.id, issuer: i.issuer, sub: i.subject });
     let role = byEmail.role;

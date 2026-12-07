@@ -171,7 +171,7 @@ Writes: `COMPAT.md`, filled §6 matrix, amended §2, QUESTIONS.md entries.
 ### Phase 2 — Client package core
 - zod config for §2.6 + `VIBE_AUTH_MODE`.
 - Discovery with issuer validation and internal-base rewrite; JWKS cache.
-- `/auth/oidc/start`, `/auth/oidc/callback` (state/nonce/PKCE server-side, 5-min TTL; ID token validation iss/aud/exp/nonce/at_hash; userinfo fallback).
+- `/auth/oidc/start`, `/auth/oidc/callback` (state/nonce/PKCE server-side, 5-min TTL; ID token validation iss/aud/exp/nonce/at_hash; userinfo fallback). 1.0.28: the callback also requires the per-sign-in cookie set by start (login CSRF; HttpOnly, SameSite=Lax, callback-path scoped, Secure on https), so start and callback must happen in the same browser on the same host.
 - Adapters: `SessionAdapter`, `UserAdapter`, `AuditSink`, `SecretWrap`, `TenantResolver` (single-tenant default only, D18).
 - Boot tolerance (§2.8).
 - Exit: ref-app logs in via Authentik and via `kisaes-test` Entra; discovery failure at boot leaves local login working.

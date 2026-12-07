@@ -49,6 +49,8 @@ export async function vibeAuthFastify(instance: FastifyLikeInstance, opts: VibeA
       if (!r) return reply.status(404).send({ error: "not_found" });
       reply.status(r.status);
       for (const [k, v] of Object.entries(r.headers)) reply.header(k, v);
+      // Fastify accumulates set-cookie: one call per cookie appends, it never replaces.
+      for (const c of r.cookies ?? []) reply.header("set-cookie", c);
       if (r.body === undefined || r.body === "") return reply.send();
       if (typeof r.body === "string" || Buffer.isBuffer(r.body)) return reply.send(r.body);
       return reply.send(JSON.stringify(r.body));
