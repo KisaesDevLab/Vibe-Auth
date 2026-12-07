@@ -42,26 +42,30 @@ Both were errors in a written plan, caught while implementing. Check them on eve
 
 ## Order and status
 
-| # | Product | Plan | Variant | Est. | Status |
-|---|---|---|---|---|---|
-| 0 | Trial Balance | (reference, shipped) | Express + JWT | — | done, image `sha-51331d9` |
-| 1 | Time & Billing | `vibe-time-billing.md` | Express + Redis sessions, Tauri | 3–4 h | planned |
-| 2 | MyBooks | `mybooks.md` | Express + JWT | 3 h | implemented 2026-12-05, `both` mode only, no break-glass (owner); merged: `kisaes-gl-engine` PR #157, `Vibe-MyBooks` PR #291, `Vibe-Appliance` PR #26. Deviations from the plan are in its header |
-| 3 | AI Router | `vibe-ai-router.md` | Fastify + memory sessions | 2 h | planned |
-| — | **all products** | `break-glass-and-rollout-risks.md` | — | read first | cross-product register: how break-glass behaves in every product, and the Appliance risks that grow with each SSO product (2026-09-19) |
-| 4 | Tax Research Chat | `vibe-tax-research-chat.md` | Express + JWT | 2–3 h | implemented on branch `feat/sso-vibe-auth`, hardened 2026-09-20 (`4f54cd2`, `d3ef860`); not merged, no pull request yet |
-| 5 | 1099 | `vibe-1099.md` | Express + Redis sessions | 2 h | planned |
-| 6 | Entity | `vibe-entity.md` | Express + Postgres sessions | 2 h | planned |
-| 7 | Investments | `vibe-investments.md` | Express + Postgres sessions | 2–3 h | planned |
-| 8 | Calculators | `vibe-calculators.md` | Express + Postgres sessions, distroless | 2 h | planned |
-| 9 | 1040 | `vibe-1040.md`, findings in `vibe-1040-findings.md` | Fastify + Postgres sessions, MFA gate | 2–3 h | implemented 2026-09-19 (`Vibe-1040` PR #1); **exit gate not met** — no real-browser or real-authentik sign-in yet, appliance manifest pending |
-| 10 | Recap | `vibe-recap.md` | Fastify + Postgres sessions | 2 h | implemented 2026-09-20 on `Vibe-Recap` main (`3b876b2`, `a7ba1c6`), by another session; already meets the hardening checklist in `break-glass-and-rollout-risks.md` (dotted break-glass address, absolute CLI path, protected account, SSO-only reset refused, last-admin guard, explicit role map). **Not released** (latest tag v0.3.0 predates it) and **exit gate not met** (no real-browser sign-in). Appliance manifest added on `Vibe-Appliance` `feat/identity-full-management` (`e861f80`) |
-| 11 | Connect | `vibe-connect.md` | Express + express-session, existing OIDC, Tauri | 3–4 h | planned |
-| 12 | Backup | `vibe-backup.md` | Go, no auth, console-proxied | 0.5 h docs | decided: no in-app SSO |
-| 13 | Payroll & Time | `vibe-payroll-time.md` | Express + JWT, kiosk realm untouched | 4–5 h | implemented 2026-09-20 (`Vibe-Payroll-Time` PR #3, `Vibe-Appliance` PR #9); **exit gate not met** — fake-IdP suite green and `breakglassCommand` verified inside the built image, but no real-browser or real-authentik sign-in yet. The plan as written had two errors that would have shipped broken; see its header |
-| 14 | Printer | `vibe-printer.md` | no users; edge gate only | 0 h product | decided: no in-app SSO |
-| 15 | Transaction Converter | `vibe-transaction-convertor.md` | Express + Postgres sessions, single image | 2–3 h | planned |
-| 16 | Notes | (no plan; built on Vibe Auth from the start) | Express, desktop app + admin site | — | implemented 2026-12-04 in `Vibe-Notes` (`server/src/auth/sso.ts`, client package 1.0.25): Vibe Auth is its only sign-in apart from the local `vibe-breakglass` admin; a sign-in links to a person an admin added, by email, never JIT. Appliance manifest `vibe-notes.json` (`requiredApps: ["vibe-auth"]`, `minBroker` 1.0.20) merged in `Vibe-Appliance` PR #25. No release tag yet; exit gate not recorded here |
+Status checked against each product's GitHub repository and `Vibe-Appliance` main on **2026-12-06**. Client version is what the product's lockfile resolves. Below 1.0.21 lacks the step-up back-channel hold (D34); below 1.0.27 lacks the `return_to` open-redirect fix and the D34 hold-extension fix, so **every product needs a client update before production**. "Real sign-in" means a sign-in recorded against real authentik, not the fake IdP.
+
+| # | Product | Plan | Variant | SSO on default branch | Released | Client | Appliance manifest `sso` | Real sign-in recorded | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | Trial Balance | (reference) | Express + JWT | yes, PR #8 (2026-09-17), hardening #9 | v0.1.53 | **1.0.1** | yes (`vibe-tb`) | no (fake IdP e2e only) | |
+| 1 | Time & Billing | `vibe-time-billing.md` | Express + Redis sessions, Tauri | yes, direct commits 2026-09-22 | **no** | 1.0.8 | **no manifest** | no (`ops/docs/progress/sso.md`: H5 not run) | not ready |
+| 2 | MyBooks | `mybooks.md` | Express + JWT | **no**: PR #291 merged into `release/engine-compat` (135 commits ahead of `main`), engine PR #157 is on main | **no** | 1.0.25 (on that branch) | yes; break-glass not provided by design | yes: real browser against the Vibe Auth test stack (PR #291) | `both` only; not on main |
+| 3 | AI Router | `vibe-ai-router.md` | Fastify + memory sessions | no | — | — | no | — | planned |
+| — | **all products** | `break-glass-and-rollout-risks.md` | — | — | — | — | — | — | read first |
+| 4 | Tax Research Chat | `vibe-tax-research-chat.md` | Express + JWT | yes, PR #11 (2026-09-22) | v0.11.0 | 1.0.4 | yes | no (fake IdP e2e) | |
+| 5 | 1099 | `vibe-1099.md` | Express + Redis sessions | yes, PR #6 (2026-09-18) | v0.1.25 | 1.0.3 | yes | no | **hardening PR #7 still open**; not ready |
+| 6 | Entity | `vibe-entity.md` | Express + Postgres sessions | no repository in the org | — | — | no | — | planned |
+| 7 | Investments | `vibe-investments.md` | Express + Postgres sessions | no repository in the org | — | — | no | — | planned |
+| 8 | Calculators | `vibe-calculators.md` | Express + Postgres sessions, distroless | yes, PR #4 (2026-09-22) | **no** | 1.0.5 | yes | no (PR #4) | not ready |
+| 9 | 1040 | `vibe-1040.md`, `vibe-1040-findings.md` | Fastify + Postgres sessions, MFA gate | yes, PR #1 (2026-09-22) | v0.10.0 | 1.0.4 | yes | no (PR #1) | |
+| 10 | Recap | `vibe-recap.md` | Fastify + Postgres sessions | yes, `3b876b2` (2026-09-20) | v0.4.0 | 1.0.5 | yes | yes: real browser, real authentik on the dev box (`CLAUDE.md`); not on an appliance | |
+| 11 | Connect | `vibe-connect.md` | Express + express-session, existing OIDC, Tauri | no | — | — | no | — | planned |
+| 12 | Backup | `vibe-backup.md` | Go, no auth, console-proxied | — | — | — | — | — | decided: no in-app SSO |
+| 13 | Payroll & Time | `vibe-payroll-time.md` | Express + JWT, kiosk realm untouched | yes, PRs #3, #4, #6 (firm-only, 2026-10-19) | yes (through v1.8.0) | 1.0.6 | yes | no (PR #3) | |
+| 14 | Printer | `vibe-printer.md` | no users; edge gate only | — | — | — | — | — | decided: no in-app SSO |
+| 15 | Transaction Converter | `vibe-transaction-convertor.md` | Express + Postgres sessions, single image | yes, `e530578` (2026-10-03) | v0.1.55 | 1.0.14 | yes | no | |
+| 16 | Notes | (built on Vibe Auth from the start) | Express, desktop app + admin site | yes, `8233da4` (2026-12-04) | v0.1.0 | 1.0.25 | yes, `minBroker` 1.0.20 | no | Vibe Auth is its only sign-in besides `vibe-breakglass` |
+| 17 | Sentinel | (Phase 8 step 7) | — | yes, PR #1 (2026-10-03) | v0.1.0 | 1.0.6 | **no `sso` block** (`sentinel-core`) | no | the Appliance cannot register it; not ready |
+| 18 | Files portal (Vibe-Portal) | — | — | yes, `b0196ff` (2026-11-10) | v0.3.0 | 1.0.24 | yes (`vibe-files-portal`), `minBroker` 1.0.20 | yes: its end-to-end test runs against real authentik (`STATE.md` 1.0.21–1.0.22) | |
 
 Products on a different box from Vibe Auth: see `remote-broker.md` (not supported yet; gap analysis and design).
 
