@@ -1,14 +1,22 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import pg from "pg";
 import type { BrokerConfig } from "./config.js";
+import type { Logger } from "./log.js";
 
 export type Row = Record<string, unknown>;
 
 export class Db {
   pool: pg.Pool;
   private key: Buffer;
-  constructor(private cfg: BrokerConfig) {
+  constructor(
+    private cfg: BrokerConfig,
+    log?: Logger,
+  ) {
     this.pool = new pg.Pool({ connectionString: cfg.VIBE_AUTH_DATABASE_URL, max: 5 });
+    // Postgres stopping or restarting ends the idle connections, which pg reports as a pool "error"
+    // event. Unhandled, Node exits the broker; handled, the next query reconnects (or fails and
+    // /health says db:false until Postgres is back).
+    this.pool.on("error", (err: Error & { code?: string }) => log?.warn("postgres connection lost (idle client)", { error: err.message, code: err.code }));
     this.key = Buffer.from(cfg.VIBE_AUTH_SECRET_KEY, "hex");
   }
 
