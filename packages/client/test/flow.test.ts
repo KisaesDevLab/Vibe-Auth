@@ -195,7 +195,9 @@ describe("modes and guards (Phase 3)", () => {
     expect(s.localLoginVisible).toBe(false);
   });
 
-  it("boot tolerance: unreachable IdP leaves local login working and serves the unavailable page", async () => {
+  // 1.0.30: start sends the browser back to the login page with ?vibe_auth_error=idp_unreachable
+  // (it used to answer a 503 page; idpUnavailable: "page" keeps that, see idp-availability.test.ts).
+  it("boot tolerance: unreachable IdP leaves local login working and start returns to the login page", async () => {
     idp = await new FakeIdp({ clientId: "ref-client", user: { ...baseUser } }).start();
     const issuer = idp.issuer;
     await idp.stop();
@@ -204,8 +206,8 @@ describe("modes and guards (Phase 3)", () => {
     const login = await fetch(h.base + "/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "bob", password: "pw" }) });
     expect(login.status).toBe(200);
     const start = await fetch(h.base + "/auth/oidc/start", { redirect: "manual" });
-    expect(start.status).toBe(503);
-    expect(await start.text()).toContain("is unavailable");
+    expect(start.status).toBe(302);
+    expect(start.headers.get("location")).toBe("/login?vibe_auth_error=idp_unreachable");
     await new Promise((r) => setTimeout(r, 50));
     expect(h.events.some((e) => e.type === "vibe.auth.idp.unreachable")).toBe(true);
     const s = (await (await fetch(h.base + "/auth/status")).json()) as { oidc: { reachable: boolean } };

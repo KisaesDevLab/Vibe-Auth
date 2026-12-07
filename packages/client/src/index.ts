@@ -8,11 +8,12 @@ export { createPgStores, createPgIdentityStore, createPgSettingsStore, createPgR
 export { ENV_OWNED_FIELDS, MemorySettingsStore, envManaged, modeManaged, plaintextSecretWrap, resolveEffectiveConfig } from "./settings.js";
 export { consoleAuditSink, combineAuditSinks, makeAudit, type Audit } from "./audit.js";
 export { loadEnvConfig, envSchema, defaultRoleMapFor, unmappedDefaultGroups, defaultBreakglassEmail, DEFAULT_VIBE_GROUPS, AUTH_MODES, type AuthMode, type EnvConfig, type EffectiveConfig, type OidcConfig, type RoleVocabulary } from "./config.js";
-export { discover, rewriteToInternalBase, normalizeIssuer, forwardedHeadersFor, type ResolvedProvider, type DiscoveryDocument } from "./discovery.js";
+export { discover, discoveryFetchUrl, DEFAULT_IDP_TIMEOUT_MS, rewriteToInternalBase, normalizeIssuer, forwardedHeadersFor, type ResolvedProvider, type DiscoveryDocument } from "./discovery.js";
 export { resolveRole, amrSatisfiesMfa, mostPrivileged, type RoleResolution } from "./roles.js";
 export { linkOrProvision, type LinkResult } from "./identity.js";
-export { validateIdToken, validateLogoutToken, exchangeCode, fetchUserInfo, type IdTokenClaims } from "./tokens.js";
+export { validateIdToken, validateLogoutToken, exchangeCode, fetchUserInfo, TokenExchangeError, isKeyFetchNoAnswer, type IdTokenClaims, type TokenExchangeFailure, type ExchangeOptions } from "./tokens.js";
 export { breakglassEnsure, breakglassRotate, breakglassStatus, breakglassVerify, generatePassword, type BreakglassResult, type BreakglassStatus, type BreakglassCheck } from "./breakglass.js";
 export { MemoryPendingLoginStore, type PendingLoginStore, type PendingLogin } from "./pkce.js";
 export type { HttpRequest, HttpResponse } from "./http.js";
 export type { VibeAuthCliAdapter } from "./cli.js";
+export { LOGIN_ERROR_PARAM, LOGIN_ERROR_IDP_UNREACHABLE, loginErrorFromSearch, type LoginErrorCode } from "./login-error.js";

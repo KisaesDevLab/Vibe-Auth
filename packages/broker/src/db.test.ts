@@ -22,4 +22,16 @@ describe("Db pool", () => {
     expect(warn).toHaveBeenCalledWith("postgres connection lost (idle client)", expect.objectContaining({ code: "57P01" }));
     await db.close();
   });
+
+  it("keeps running through a burst of errors (a restart drops every idle connection) and without a logger", async () => {
+    const warn = vi.fn();
+    const db = new Db(cfg, { debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() });
+    for (let i = 0; i < 5; i++) expect(() => db.pool.emit("error", new Error("Connection terminated unexpectedly"))).not.toThrow();
+    expect(warn).toHaveBeenCalledTimes(5);
+    await db.close();
+    // db-init constructs Db without a logger: still no crash.
+    const quiet = new Db(cfg);
+    expect(() => quiet.pool.emit("error", new Error("Connection terminated unexpectedly"))).not.toThrow();
+    await quiet.close();
+  });
 });

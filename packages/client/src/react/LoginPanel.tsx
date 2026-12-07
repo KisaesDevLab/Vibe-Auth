@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { authClient, type AuthStatusDto, type ClientOptions } from "./api.js";
+import { LOGIN_ERROR_IDP_UNREACHABLE, loginErrorFromSearch } from "../login-error.js";
 
 export interface LoginPanelProps extends ClientOptions {
   /** The product's existing local login form. Hidden in oidc_only mode unless `breakglass` is set. */
@@ -14,6 +15,12 @@ export interface LoginPanelProps extends ClientOptions {
   label?: (idpName: string) => string;
   /** Called when status is loaded (e.g. to hide the product's own form). */
   onStatus?: (s: AuthStatusDto) => void;
+  /**
+   * The login-page error flag (`?vibe_auth_error=`) the start route sends the browser back with
+   * (1.0.30). Default: read from `window.location.search`. Pass `null` to show none (e.g. a product
+   * that shows it itself), or the code when the product routes without the query string.
+   */
+  loginError?: string | null;
 }
 
 /**
@@ -48,6 +55,8 @@ export function LoginPanel(p: LoginPanelProps) {
   const showLocal = !status || status.localLoginVisible || p.breakglass;
   const showSso = !!status && status.oidc.enabled;
   const label = p.label ?? ((n: string) => `Sign in with ${n}`);
+  const loginError = p.loginError !== undefined ? p.loginError : typeof window !== "undefined" ? loginErrorFromSearch(window.location.search) : null;
+  const idpName = status?.oidc.idpName ?? "Single sign-on";
 
   return (
     <div className={p.classNames?.root} data-vibe-auth-mode={status?.mode ?? "loading"}>
@@ -62,7 +71,14 @@ export function LoginPanel(p: LoginPanelProps) {
           {label(status.oidc.idpName)}
         </a>
       )}
-      {showSso && !status.oidc.reachable && (
+      {loginError && (
+        <p className={p.classNames?.note} role="alert" data-vibe-auth="login-error" data-vibe-auth-error={loginError} style={p.classNames?.note ? undefined : { fontSize: "0.9rem", color: "#b42318", margin: "0 0 0.75rem" }}>
+          {loginError === LOGIN_ERROR_IDP_UNREACHABLE
+            ? `${idpName} could not be reached, so single sign-on is unavailable right now. Try again in a minute${status?.mode === "both" ? ", or sign in locally" : ""}.`
+            : "Single sign-on could not start. Please try again."}
+        </p>
+      )}
+      {showSso && !status.oidc.reachable && !loginError && (
         <p className={p.classNames?.note} data-vibe-auth="idp-unreachable" style={p.classNames?.note ? undefined : { fontSize: "0.85rem", opacity: 0.8 }}>
           {status.oidc.idpName} is currently unreachable{status.mode === "both" ? "; you can still sign in locally." : "."}
         </p>

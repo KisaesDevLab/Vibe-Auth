@@ -10,7 +10,7 @@ export class Db {
   private key: Buffer;
   constructor(
     private cfg: BrokerConfig,
-    log?: Logger,
+    private log?: Logger,
   ) {
     this.pool = new pg.Pool({ connectionString: cfg.VIBE_AUTH_DATABASE_URL, max: 5 });
     // Postgres stopping or restarting ends the idle connections, which pg reports as a pool "error"
@@ -34,6 +34,9 @@ export class Db {
     const pass = decodeURIComponent(target.password);
     if (!/^[a-z_][a-z0-9_]*$/.test(dbName) || !/^[a-z_][a-z0-9_]*$/.test(user)) throw new Error("vibe_auth database/role names must be [a-z0-9_]");
     const admin = new pg.Client({ connectionString: this.cfg.VIBE_AUTH_PG_ADMIN_URL });
+    // Like the pool: a connection Postgres drops between queries must fail the query, not end the
+    // process (a pg.Client with no "error" listener throws it, 1.0.30).
+    admin.on("error", (err: Error & { code?: string }) => this.log?.warn("postgres admin connection lost", { error: err.message, code: err.code }));
     await admin.connect();
     try {
       const role = await admin.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [user]);
