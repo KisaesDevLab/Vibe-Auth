@@ -5,6 +5,8 @@ import pg from "pg";
 const require = createRequire(import.meta.url);
 
 export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL ?? "postgres://ref:ref@localhost:5433/ref" });
+// A dropped idle connection (Postgres restart) must not end the process; the next query reconnects.
+pool.on("error", (err) => console.error(JSON.stringify({ level: "error", msg: "postgres connection lost", error: err.message })));
 
 export async function query(sql: string, params: unknown[] = []): Promise<Array<Record<string, unknown>>> {
   const r = await pool.query(sql, params);

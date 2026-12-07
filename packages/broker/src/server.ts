@@ -27,7 +27,7 @@ export async function main(): Promise<void> {
   process.on("unhandledRejection", (reason) => {
     log.error("unhandled rejection (broker kept running)", { error: reason instanceof Error ? reason.message : String(reason) });
   });
-  const db = new Db(cfg);
+  const db = new Db(cfg, log);
   await db.ensureDatabase();
   await db.migrate();
 

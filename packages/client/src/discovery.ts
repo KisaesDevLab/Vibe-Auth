@@ -58,7 +58,12 @@ export interface DiscoveryOptions {
   internalBase?: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
+  /** Timeout of each signing-key (JWKS) fetch (1.0.29; default 15000, was 5000). */
+  jwksTimeoutMs?: number;
 }
+
+/** Default wait for the IdP on the sign-in path: token exchange and JWKS fetch (1.0.29; was 10 s and 5 s). */
+export const DEFAULT_IDP_TIMEOUT_MS = 15_000;
 
 export function rewriteToInternalBase(url: string, internalBase: string): string {
   const u = new URL(url);
@@ -84,14 +89,22 @@ export function forwardedHeadersFor(issuer: string, internalBase?: string): Reco
   return { "x-forwarded-host": u.host, "x-forwarded-proto": u.protocol.replace(":", "") };
 }
 
+/**
+ * Where the discovery document is fetched from: through the internal base when configured (a
+ * server-to-server call), else the public issuer. Also what the reachability probe asks (1.0.29).
+ */
+export function discoveryFetchUrl(issuer: string, internalBase?: string): string {
+  const wellKnown = normalizeIssuer(issuer) + ".well-known/openid-configuration";
+  return internalBase ? rewriteToInternalBase(wellKnown, internalBase) : wellKnown;
+}
+
 export async function discover(opts: DiscoveryOptions): Promise<ResolvedProvider> {
   const f = opts.fetch ?? fetch;
   const issuer = normalizeIssuer(opts.issuer);
-  const wellKnown = issuer + ".well-known/openid-configuration";
 
   // Discovery is a server-to-server call: fetch through the internal base when
   // configured, but validate the returned issuer against the PUBLIC value.
-  const fetchUrl = opts.internalBase ? rewriteToInternalBase(wellKnown, opts.internalBase) : wellKnown;
+  const fetchUrl = discoveryFetchUrl(issuer, opts.internalBase);
   const internalHeaders = forwardedHeadersFor(issuer, opts.internalBase);
 
   const ctrl = new AbortController();
@@ -123,7 +136,7 @@ export async function discover(opts: DiscoveryOptions): Promise<ResolvedProvider
   const jwks = createRemoteJWKSet(new URL(jwksUri), {
     cooldownDuration: 30_000,
     cacheMaxAge: 10 * 60_000,
-    timeoutDuration: 5000,
+    timeoutDuration: opts.jwksTimeoutMs ?? DEFAULT_IDP_TIMEOUT_MS,
     headers: internalHeaders,
   });
 

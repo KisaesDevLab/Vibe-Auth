@@ -51,6 +51,12 @@ export const envSchema = z.object({
   VIBE_OIDC_IDP_NAME: z.string().trim().default("Vibe Auth"),
   /** Clock skew tolerance in seconds for token validation. */
   VIBE_OIDC_CLOCK_TOLERANCE: z.coerce.number().int().min(0).max(300).default(60),
+  /**
+   * Milliseconds to wait for the identity provider on a server-to-server call during sign-in: the
+   * token exchange and the signing-key (JWKS) fetch (1.0.29; default 15000, was 10000 and 5000).
+   * A busy authentik answered after the old limits and the sign-in failed at the callback.
+   */
+  VIBE_OIDC_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(15_000),
   VIBE_BREAKGLASS_USERNAME: z.string().trim().default("vibe-breakglass"),
   VIBE_BREAKGLASS_PASSWORD: z.string().optional(),
   /**

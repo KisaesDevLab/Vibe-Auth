@@ -8,6 +8,8 @@ const BASE = (() => {
   return m ? m[1]! : "/vibe-auth";
 })();
 const API = `${BASE}/api/admin`;
+/** `?vibe_auth_error=` from the client package's start route (1.0.29), e.g. idp_unreachable. */
+const LOGIN_ERROR = new URLSearchParams(window.location.search).get("vibe_auth_error");
 
 class ApiError extends Error {
   constructor(
@@ -21,7 +23,9 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(API + path, { credentials: "same-origin", ...init, headers: { accept: "application/json", ...(init.body ? { "content-type": "application/json" } : {}), ...(init.headers ?? {}) } });
   const body = (await res.json().catch(() => ({}))) as { error?: unknown; login?: string };
   if (res.status === 401 && body.login) {
-    window.location.href = body.login;
+    // Sign-in just came back because authentik is unreachable (1.0.29): starting it again would
+    // loop between this page and the start route. Stay, and let the banner offer a retry.
+    if (!LOGIN_ERROR) window.location.href = body.login;
     throw new ApiError(401, body);
   }
   if (!res.ok) throw new ApiError(res.status, body);
@@ -598,6 +602,16 @@ function App() {
         <nav>{PAGES.map(([k, label]) => (<a key={k} href={`${BASE}/admin/${k}`} className={page === k ? "active" : ""} onClick={(e) => { e.preventDefault(); go(k); }}>{label}</a>))}</nav>
       </header>
       <main>
+        {LOGIN_ERROR && (
+          <div className="card" role="alert">
+            <p>
+              {LOGIN_ERROR === "idp_unreachable"
+                ? "Sign-in is unavailable: authentik could not be reached. It may be starting or restarting."
+                : "Sign-in could not start."}{" "}
+              <a href={`${BASE}/admin`}>Try again</a>
+            </p>
+          </div>
+        )}
         {page === "overview" && <OverviewPage />}
         {page === "users" && <UsersPage />}
         {page === "products" && <ProductsPage />}
