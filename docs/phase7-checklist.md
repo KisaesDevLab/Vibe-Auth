@@ -4,7 +4,7 @@ Run by a human on the bare-metal Appliance host. One pass per routing mode; past
 
 ## Prepare (once)
 1. Reimage the box (Ubuntu 24.04 LTS) and note the reset procedure you used.
-2. `git clone` `KisaesDevLab/Vibe-Appliance` branch `vibe-auth-integration` to `/opt/vibe/appliance` and run `bootstrap.sh` in the mode under test.
+2. `git clone` `KisaesDevLab/Vibe-Appliance` branch `main` (the `vibe-auth-integration` branch is merged and stale) to `/opt/vibe/appliance` and run `sudo ./bootstrap.sh --mode <lan|domain|tailscale>` (domain mode also takes `--domain <domain> --email <you>`).
 3. Ensure every product to be tested has a published image whose server contains the `@kisaesdevlab/vibe-auth` package (Trial Balance branch `vibe-auth-integration` builds one; publish it to GHCR or build locally and tag as the manifest `defaultTag`).
 4. Copy `test/scripts/phase7.sh` from `Vibe-Auth` to the box.
 
@@ -17,7 +17,7 @@ When the script reports the setup wizard as not done: open the printed URL in a 
 Then by hand, in a browser:
 | Check | How |
 |---|---|
-| Console Identity panel shows Vibe Auth healthy and Trial Balance registered | Appliance console → Identity |
+| Console Single sign-on panel shows Vibe Auth healthy and Trial Balance registered | Appliance console → Single sign-on (Vibe Auth) |
 | SSO login into Trial Balance in `both` mode → role resolved from group | put your admin in `vibe-partner` → sign in with SSO → role `admin` |
 | `oidc_only` → local login refused, break-glass works | `/tb/login/local` with `vibe-breakglass` + password from `sudo vibe credentials` |
 | Logout at Authentik terminates the product session | Vibe Auth admin → Users → End sessions → Trial Balance asks to sign in again |

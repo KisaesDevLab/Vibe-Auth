@@ -12,6 +12,7 @@ import { bootstrapAuthentik, type BootstrapResult, ensureBaseUrl } from "./boots
 import { loadConfig, rebaseConfig, type BrokerConfig } from "./config.js";
 import { Db } from "./db.js";
 import { EmailConfig } from "./email.js";
+import { healthReport } from "./health.js";
 import { createLogger } from "./log.js";
 import { MfaMethods } from "./mfa.js";
 import { NotFound, registrationInput, Registrations } from "./registrations.js";
@@ -27,7 +28,7 @@ export async function main(): Promise<void> {
   process.on("unhandledRejection", (reason) => {
     log.error("unhandled rejection (broker kept running)", { error: reason instanceof Error ? reason.message : String(reason) });
   });
-  const db = new Db(cfg);
+  const db = new Db(cfg, log);
   await db.ensureDatabase();
   await db.migrate();
 
@@ -42,6 +43,9 @@ export async function main(): Promise<void> {
   const setup = new Setup(cfg, db, ak, log, email);
   let boot: BootstrapResult | null = null;
   let bootError: string | null = null;
+  // True once the whole start-up below finished (admin console mounted). `boot` alone is set by its
+  // first step and survives a later step failing, which made /health say ok while /admin/* was 404.
+  let ready = false;
   const requireBoot = () => {
     if (!boot) throw new Error("authentik not bootstrapped yet");
     return boot;
@@ -56,15 +60,8 @@ export async function main(): Promise<void> {
 
   // ---- health / version (unauthenticated; §2.2 healthcheck)
   app.get([`${base}/health`, "/health"], async (_req, res) => {
-    let dbOk = false;
-    try {
-      await db.query("SELECT 1");
-      dbOk = true;
-    } catch {
-      dbOk = false;
-    }
-    const ok = dbOk && !!boot;
-    res.status(ok ? 200 : 503).json({ ok, db: dbOk, authentik: !!boot, authentikVersion: boot?.version, bootError, setupDone: (await setup.state()).done, version: cfg.VIBE_AUTH_VERSION });
+    const r = await healthReport({ probeDb: () => db.query("SELECT 1"), setupDone: async () => (await setup.state()).done, boot, ready, bootError, version: cfg.VIBE_AUTH_VERSION });
+    res.status(r.status).json(r.body);
   });
   app.get([`${base}/version`, "/version"], (_req, res) => res.json({ version: cfg.VIBE_AUTH_VERSION, authentik: boot?.version ?? null, routing: cfg.VIBE_AUTH_ROUTING, publicBase: cfg.authentikPublicBase }));
 
@@ -209,6 +206,7 @@ export async function main(): Promise<void> {
         await admin.ready();
         stopForwarder = startEventForwarder(cfg, ak, db, audit, log);
         bootError = null;
+        ready = true;
         log.info("bootstrap complete", { groups: Object.keys(boot.groups), mfaRequired: boot.mfaRequired });
         return;
       } catch (err) {

@@ -29,7 +29,7 @@ echo "== Phase 7 · mode=${mode} · products=${PRODUCTS} · $(date -Is)" | tee -
 # 1. Install with vibe-auth
 vibe enable vibe-auth >>"$LOG" 2>&1; row "Install with vibe-auth: vibe-auth enabled" $?
 probe() { docker exec vibe-console curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$1"; }
-[[ "$(probe http://vibe-auth:8080/vibe-auth/health)" == 200 ]]; row "vibe-auth /health 200" $?
+[[ "$(probe http://vibe-auth:8080/health)" == 200 ]]; row "vibe-auth /health 200" $?
 [[ "$(probe http://vibe-auth-authentik-server:9000/auth/-/health/ready/)" == 200 ]]; row "authentik ready under /auth/" $?
 st="$(vibe identity setup-token 2>/dev/null)"; echo "$st" | grep -q '"done": *true' ; row "Setup wizard completed (run it first if ❌; URL: $(echo "$st" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("url"))' 2>/dev/null))" $?
 
@@ -57,11 +57,14 @@ for p in $PRODUCTS; do
   [[ "$(probe "http://${up}${h}")" == 200 ]]; row "$p healthy while vibe-auth is down (boot tolerance)" $?
 done
 docker start vibe-auth-authentik-server vibe-auth >>"$LOG" 2>&1; sleep 60
-[[ "$(probe http://vibe-auth:8080/vibe-auth/health)" == 200 ]]; row "vibe-auth recovers after start" $?
+[[ "$(probe http://vibe-auth:8080/health)" == 200 ]]; row "vibe-auth recovers after start" $?
 
 # Verify + rebase
+# The broker is path-mounted (/vibe-auth) on a shared host and root-served ("/") in subdomain-per-app;
+# /health has a bare alias in both, the console API does not.
 tok="$(grep '^VIBE_AUTH_CONSOLE_TOKEN=' "${VIBE_DIR}/env/vibe-auth.env" | cut -d= -f2-)"
-ver="$(docker exec vibe-console curl -s -H "Authorization: Bearer $tok" http://vibe-auth:8080/vibe-auth/registrations/verify)"
+bp="$(grep '^VIBE_AUTH_BASE_PATH=' "${VIBE_DIR}/env/vibe-auth.env" | cut -d= -f2- | sed 's#^/*##; s#/*$##')"
+ver="$(docker exec vibe-console curl -s -H "Authorization: Bearer $tok" "http://vibe-auth:8080${bp:+/$bp}/registrations/verify")"
 echo "$ver" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if all(r["ok"] for r in d) else 1)'; row "registrations/verify all ok" $? "$ver"
 vibe identity rebase >>"$LOG" 2>&1; row "rebase (host/IP change path)" $?
 

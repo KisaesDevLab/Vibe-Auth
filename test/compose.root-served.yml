@@ -1,0 +1,18 @@
+# Root-served variant of the test stack (the Appliance's subdomain-per-app mode):
+# the broker answers at the root of http://auth.localhost:18080 next to authentik's /auth/ mount,
+# the ref-app on its own host http://ref.localhost:18080/ref/. Same project and volumes as
+# compose.yml, so the usual `down -v` tears it down. Used by test/scripts/root-served.mjs:
+#   docker compose -f test/compose.yml -f test/compose.root-served.yml --env-file test/.env up -d --build
+#   node test/scripts/root-served.mjs
+services:
+  vibe-auth:
+    environment:
+      # What the Appliance renders for vibe-auth in subdomain-per-app (env-templates/per-app/vibe-auth.env.tmpl):
+      # ALLOWED_ORIGIN = the app's own host, VITE_BASE_PATH = "/". VIBE_AUTH_HOST comes from the origin.
+      VIBE_AUTH_HOST: ""
+      VIBE_AUTH_APPLIANCE_ORIGIN: http://auth.localhost:18080
+      VIBE_AUTH_APPLIANCE_MODE: domain:subdomain
+      VIBE_AUTH_BASE_PATH: /
+  caddy:
+    volumes:
+      - ./caddy/Caddyfile.root-served:/etc/caddy/Caddyfile:ro
