@@ -42,6 +42,9 @@ export async function main(): Promise<void> {
   const setup = new Setup(cfg, db, ak, log, email);
   let boot: BootstrapResult | null = null;
   let bootError: string | null = null;
+  // True once the whole start-up below finished (admin console mounted). `boot` alone is set by its
+  // first step and survives a later step failing, which made /health say ok while /admin/* was 404.
+  let ready = false;
   const requireBoot = () => {
     if (!boot) throw new Error("authentik not bootstrapped yet");
     return boot;
@@ -63,7 +66,7 @@ export async function main(): Promise<void> {
     } catch {
       dbOk = false;
     }
-    const ok = dbOk && !!boot;
+    const ok = dbOk && !!boot && ready;
     res.status(ok ? 200 : 503).json({ ok, db: dbOk, authentik: !!boot, authentikVersion: boot?.version, bootError, setupDone: (await setup.state()).done, version: cfg.VIBE_AUTH_VERSION });
   });
   app.get([`${base}/version`, "/version"], (_req, res) => res.json({ version: cfg.VIBE_AUTH_VERSION, authentik: boot?.version ?? null, routing: cfg.VIBE_AUTH_ROUTING, publicBase: cfg.authentikPublicBase }));
@@ -209,6 +212,7 @@ export async function main(): Promise<void> {
         await admin.ready();
         stopForwarder = startEventForwarder(cfg, ak, db, audit, log);
         bootError = null;
+        ready = true;
         log.info("bootstrap complete", { groups: Object.keys(boot.groups), mfaRequired: boot.mfaRequired });
         return;
       } catch (err) {
