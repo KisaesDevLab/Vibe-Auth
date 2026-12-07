@@ -84,7 +84,7 @@ async function main() {
   app.get(`${BASE_PATH}/api/audit-tail`, async (req, res) => {
     const since = typeof req.query.since === "string" ? req.query.since : new Date(0).toISOString();
     const rows = await query("SELECT at, type, payload FROM audit_log WHERE at >= $1 ORDER BY id", [since]);
-    res.json(rows.map((r) => ({ at: r.at, type: r.type, sid: (r.payload as { sid?: string }).sid, reason: (r.payload as { reason?: string }).reason })));
+    res.json(rows.map((r) => ({ at: r.at, type: r.type, sid: (r.payload as { sid?: string }).sid, reason: (r.payload as { reason?: string }).reason, how: (r.payload as { how?: string }).how })));
   });
   // Step-up status for the integration test: when this browser's session last re-authenticated.
   app.get(`${BASE_PATH}/api/step-up`, requireAuth, async (req, res) => {
