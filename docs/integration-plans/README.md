@@ -42,30 +42,30 @@ Both were errors in a written plan, caught while implementing. Check them on eve
 
 ## Order and status
 
-Status checked against each product's GitHub repository and `Vibe-Appliance` main on **2026-12-06**. Client version is what the product's lockfile resolves. Below 1.0.21 lacks the step-up back-channel hold (D34); below 1.0.27 lacks the `return_to` open-redirect fix and the D34 hold-extension fix, so **every product needs a client update before production**. "Real sign-in" means a sign-in recorded against real authentik, not the fake IdP.
+Status checked against each product's GitHub repository and `Vibe-Appliance` main on **2026-12-07**. Client version is what the product's lockfile resolves. Below 1.0.27 lacks the `return_to` open-redirect fix and the D34 hold-extension fix; below 1.0.28 lacks the login-CSRF browser binding. Below 1.0.30 lacks the IdP reachability probe (`vibe_auth_error=idp_unreachable` instead of a blank 502) and the slower-IdP callback timeouts. The eight products in use were upgraded to 1.0.30 and released on 2026-12-07. "Real sign-in" means a sign-in recorded against real authentik, not the fake IdP; "real authentik 2026-12-07" means SSO sign-in, sign-out (old token refused at once), wrong-browser refusal and break-glass in `oidc_only` all passed against authentik 2026.8.2 and broker 1.0.30 on the dev box, from each product's published release image, plus sign-in start redirecting to the login page with `idp_unreachable` while authentik was stopped (scripted browser over http; not yet on an appliance). The Appliance pins no versions (`defaultTag: latest`): a box gets these only when an operator runs Update.
 
 | # | Product | Plan | Variant | SSO on default branch | Released | Client | Appliance manifest `sso` | Real sign-in recorded | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 | Trial Balance | (reference) | Express + JWT | yes, PR #8 (2026-09-17), hardening #9 | v0.1.53 | **1.0.1** | yes (`vibe-tb`) | no (fake IdP e2e only) | |
+| 0 | Trial Balance | (reference) | Express + JWT | yes, PR #8 (2026-09-17), hardening #9 | v0.1.61 | 1.0.30 | yes (`vibe-tb`) | yes: real authentik 2026-12-07 | sign-out now revokes the session (PR #41) |
 | 1 | Time & Billing | `vibe-time-billing.md` | Express + Redis sessions, Tauri | yes, direct commits 2026-09-22 | **no** | 1.0.8 | **no manifest** | no (`ops/docs/progress/sso.md`: H5 not run) | not ready |
 | 2 | MyBooks | `mybooks.md` | Express + JWT | **no**: PR #291 merged into `release/engine-compat` (135 commits ahead of `main`), engine PR #157 is on main | **no** | 1.0.25 (on that branch) | yes; break-glass not provided by design | yes: real browser against the Vibe Auth test stack (PR #291) | `both` only; not on main |
 | 3 | AI Router | `vibe-ai-router.md` | Fastify + memory sessions | no | — | — | no | — | planned |
 | — | **all products** | `break-glass-and-rollout-risks.md` | — | — | — | — | — | — | read first |
-| 4 | Tax Research Chat | `vibe-tax-research-chat.md` | Express + JWT | yes, PR #11 (2026-09-22) | v0.11.0 | 1.0.4 | yes | no (fake IdP e2e) | |
+| 4 | Tax Research Chat | `vibe-tax-research-chat.md` | Express + JWT | yes, PR #11 (2026-09-22) | v0.11.5 | 1.0.30 | yes | yes: real authentik 2026-12-07 | API image base pinned to `node:24-alpine3.22` |
 | 5 | 1099 | `vibe-1099.md` | Express + Redis sessions | yes, PR #6 (2026-09-18) | v0.1.25 | 1.0.3 | yes | no | **hardening PR #7 still open**; not ready |
 | 6 | Entity | `vibe-entity.md` | Express + Postgres sessions | no repository in the org | — | — | no | — | planned |
 | 7 | Investments | `vibe-investments.md` | Express + Postgres sessions | no repository in the org | — | — | no | — | planned |
 | 8 | Calculators | `vibe-calculators.md` | Express + Postgres sessions, distroless | yes, PR #4 (2026-09-22) | **no** | 1.0.5 | yes | no (PR #4) | not ready |
-| 9 | 1040 | `vibe-1040.md`, `vibe-1040-findings.md` | Fastify + Postgres sessions, MFA gate | yes, PR #1 (2026-09-22) | v0.10.0 | 1.0.4 | yes | no (PR #1) | |
-| 10 | Recap | `vibe-recap.md` | Fastify + Postgres sessions | yes, `3b876b2` (2026-09-20) | v0.4.0 | 1.0.5 | yes | yes: real browser, real authentik on the dev box (`CLAUDE.md`); not on an appliance | |
+| 9 | 1040 | `vibe-1040.md`, `vibe-1040-findings.md` | Fastify + Postgres sessions, MFA gate | yes, PR #1 (2026-09-22) | v0.12.3 | 1.0.30 | yes | yes: real authentik 2026-12-07 | no step-up by design; Test connection signs an SSO admin out of authentik (`docs/sso.md`) |
+| 10 | Recap | `vibe-recap.md` | Fastify + Postgres sessions | yes, `3b876b2` (2026-09-20) | v0.6.4 | 1.0.30 | yes | yes: real authentik 2026-12-07; earlier real browser on the dev box | |
 | 11 | Connect | `vibe-connect.md` | Express + express-session, existing OIDC, Tauri | no | — | — | no | — | planned |
 | 12 | Backup | `vibe-backup.md` | Go, no auth, console-proxied | — | — | — | — | — | decided: no in-app SSO |
-| 13 | Payroll & Time | `vibe-payroll-time.md` | Express + JWT, kiosk realm untouched | yes, PRs #3, #4, #6 (firm-only, 2026-10-19) | yes (through v1.8.0) | 1.0.6 | yes | no (PR #3) | |
+| 13 | Payroll & Time | `vibe-payroll-time.md` | Express + JWT, kiosk realm untouched | yes, PRs #3, #4, #6 (firm-only, 2026-10-19) | v1.8.3 | 1.0.30 | yes | yes: real authentik 2026-12-07 | sign-out now revokes the session (PR #16); kiosk realm untouched |
 | 14 | Printer | `vibe-printer.md` | no users; edge gate only | — | — | — | — | — | decided: no in-app SSO |
-| 15 | Transaction Converter | `vibe-transaction-convertor.md` | Express + Postgres sessions, single image | yes, `e530578` (2026-10-03) | v0.1.55 | 1.0.14 | yes | no | |
-| 16 | Notes | (built on Vibe Auth from the start) | Express, desktop app + admin site | yes, `8233da4` (2026-12-04) | v0.1.0 | 1.0.25 | yes, `minBroker` 1.0.20 | no | Vibe Auth is its only sign-in besides `vibe-breakglass` |
+| 15 | Transaction Converter | `vibe-transaction-convertor.md` | Express + Postgres sessions, single image | yes, `e530578` (2026-10-03) | v0.1.58 | 1.0.30 | yes | yes: real authentik 2026-12-07 | |
+| 16 | Notes | (built on Vibe Auth from the start) | Express, desktop app + admin site | yes, `8233da4` (2026-12-04) | v0.3.5 | 1.0.30 | yes, `minBroker` 1.0.20 | yes: real authentik 2026-12-07 (no ordinary local passwords, so the local-sign-in check is break-glass only) | Vibe Auth is its only sign-in besides `vibe-breakglass` |
 | 17 | Sentinel | (Phase 8 step 7) | — | yes, PR #1 (2026-10-03) | v0.1.0 | 1.0.6 | **no `sso` block** (`sentinel-core`) | no | the Appliance cannot register it; not ready |
-| 18 | Files portal (Vibe-Portal) | — | — | yes, `b0196ff` (2026-11-10) | v0.3.0 | 1.0.24 | yes (`vibe-files-portal`), `minBroker` 1.0.20 | yes: its end-to-end test runs against real authentik (`STATE.md` 1.0.21–1.0.22) | |
+| 18 | Files portal (Vibe-Portal) | — | — | yes, `b0196ff` (2026-11-10) | v0.5.29 | 1.0.30 | yes (`vibe-files-portal`), `minBroker` 1.0.20 | yes: real authentik 2026-12-07; its own e2e also runs against real authentik | release is cut locally (`pnpm release:image`); the tag workflow cannot write the package |
 
 Products on a different box from Vibe Auth: see `remote-broker.md` (not supported yet; gap analysis and design).
 
