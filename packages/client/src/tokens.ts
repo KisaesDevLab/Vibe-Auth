@@ -32,11 +32,11 @@ export interface ExchangeOptions {
   code: string;
   codeVerifier: string;
   fetch?: typeof fetch;
-  /** Per attempt (1.0.29; default 15000, was 10000). */
+  /** Per attempt (1.0.30; default 15000, was 10000). */
   timeoutMs?: number;
   /**
    * Try once more when the token endpoint gave no answer: a connection error or a timeout
-   * (1.0.29; default true). Never after an answer, OAuth error or not.
+   * (1.0.30; default true). Never after an answer, OAuth error or not.
    */
   retry?: boolean;
   /** Wait before the retry, in ms (default 250). */
@@ -44,7 +44,7 @@ export interface ExchangeOptions {
 }
 
 /**
- * Why a token exchange failed (1.0.29):
+ * Why a token exchange failed (1.0.30):
  * - `timeout`: no complete answer within the timeout; the request may have reached the IdP.
  * - `network`: the connection failed (refused, reset, DNS) before any answer.
  * - `oauth`: the token endpoint answered with an OAuth error (`oauthError`, e.g. invalid_grant).
@@ -178,7 +178,7 @@ export interface ValidateIdTokenOptions {
   clockTolerance?: number;
 }
 
-/** Errors of a signing-key (JWKS) fetch that got no answer: worth one more try (1.0.29). */
+/** Errors of a signing-key (JWKS) fetch that got no answer: worth one more try (1.0.30). */
 const KEY_FETCH_NO_ANSWER = new Set(["ERR_JWKS_TIMEOUT", "ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "EPIPE"]);
 
 export function isKeyFetchNoAnswer(err: unknown): boolean {
@@ -187,7 +187,7 @@ export function isKeyFetchNoAnswer(err: unknown): boolean {
 
 /**
  * jwtVerify against the provider's remote key set, once more when fetching the keys timed out or
- * the connection failed (1.0.29). Fetching keys is a GET with no side effect, so retrying is safe.
+ * the connection failed (1.0.30). Fetching keys is a GET with no side effect, so retrying is safe.
  */
 async function verifyWithKeys(token: string, provider: ResolvedProvider, options: Parameters<typeof jwtVerify>[2]) {
   try {
@@ -238,7 +238,7 @@ export interface UserInfo {
 
 export async function fetchUserInfo(provider: ResolvedProvider, accessToken: string, f: typeof fetch = fetch, timeoutMs = DEFAULT_IDP_TIMEOUT_MS): Promise<UserInfo | null> {
   if (!provider.userinfoEndpoint) return null;
-  // Bounded like the exchange (1.0.29): it used to wait as long as the IdP kept the connection open.
+  // Bounded like the exchange (1.0.30): it used to wait as long as the IdP kept the connection open.
   const res = await f(provider.userinfoEndpoint, { headers: { authorization: `Bearer ${accessToken}`, accept: "application/json", ...provider.internalHeaders }, signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) return null;
   return (await res.json()) as UserInfo;

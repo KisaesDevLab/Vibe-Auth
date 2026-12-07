@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import pg from "pg";
 import type { BrokerConfig } from "./config.js";
-import { createLogger, type Logger } from "./log.js";
+import type { Logger } from "./log.js";
 
 export type Row = Record<string, unknown>;
 
@@ -10,14 +10,13 @@ export class Db {
   private key: Buffer;
   constructor(
     private cfg: BrokerConfig,
-    private log: Logger = createLogger(),
+    private log?: Logger,
   ) {
     this.pool = new pg.Pool({ connectionString: cfg.VIBE_AUTH_DATABASE_URL, max: 5 });
-    // An idle pooled connection that Postgres drops (a backend crash, a restart, an admin
-    // terminating it) makes the pool emit "error". With no listener Node throws it and the broker
-    // exited ("Connection terminated unexpectedly", 1.0.29). pg-pool already discards that client;
-    // the next query opens a new connection, so log it and keep running.
-    this.pool.on("error", (err) => this.log.error("postgres connection lost (idle pooled client); the broker keeps running", { error: err.message }));
+    // Postgres stopping or restarting ends the idle connections, which pg reports as a pool "error"
+    // event. Unhandled, Node exits the broker; handled, the next query reconnects (or fails and
+    // /health says db:false until Postgres is back).
+    this.pool.on("error", (err: Error & { code?: string }) => log?.warn("postgres connection lost (idle client)", { error: err.message, code: err.code }));
     this.key = Buffer.from(cfg.VIBE_AUTH_SECRET_KEY, "hex");
   }
 
@@ -35,8 +34,9 @@ export class Db {
     const pass = decodeURIComponent(target.password);
     if (!/^[a-z_][a-z0-9_]*$/.test(dbName) || !/^[a-z_][a-z0-9_]*$/.test(user)) throw new Error("vibe_auth database/role names must be [a-z0-9_]");
     const admin = new pg.Client({ connectionString: this.cfg.VIBE_AUTH_PG_ADMIN_URL });
-    // Same as the pool: a connection dropped between queries must fail the query, not the process.
-    admin.on("error", (err) => this.log.error("postgres admin connection lost", { error: err.message }));
+    // Like the pool: a connection Postgres drops between queries must fail the query, not end the
+    // process (a pg.Client with no "error" listener throws it, 1.0.30).
+    admin.on("error", (err: Error & { code?: string }) => this.log?.warn("postgres admin connection lost", { error: err.message, code: err.code }));
     await admin.connect();
     try {
       const role = await admin.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [user]);

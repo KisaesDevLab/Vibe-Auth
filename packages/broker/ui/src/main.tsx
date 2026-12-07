@@ -8,7 +8,7 @@ const BASE = (() => {
   return m ? m[1]! : "/vibe-auth";
 })();
 const API = `${BASE}/api/admin`;
-/** `?vibe_auth_error=` from the client package's start route (1.0.29), e.g. idp_unreachable. */
+/** `?vibe_auth_error=` from the client package's start route (1.0.30), e.g. idp_unreachable. */
 const LOGIN_ERROR = new URLSearchParams(window.location.search).get("vibe_auth_error");
 
 class ApiError extends Error {
@@ -23,7 +23,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(API + path, { credentials: "same-origin", ...init, headers: { accept: "application/json", ...(init.body ? { "content-type": "application/json" } : {}), ...(init.headers ?? {}) } });
   const body = (await res.json().catch(() => ({}))) as { error?: unknown; login?: string };
   if (res.status === 401 && body.login) {
-    // Sign-in just came back because authentik is unreachable (1.0.29): starting it again would
+    // Sign-in just came back because authentik is unreachable (1.0.30): starting it again would
     // loop between this page and the start route. Stay, and let the banner offer a retry.
     if (!LOGIN_ERROR) window.location.href = body.login;
     throw new ApiError(401, body);

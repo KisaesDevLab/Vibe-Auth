@@ -1,6 +1,6 @@
 /**
  * The flag `/auth/oidc/start` puts on the product's login page when a sign-in cannot begin
- * (1.0.29). Shared by the server entry and the react entry, so it must stay free of Node imports.
+ * (1.0.30). Shared by the server entry and the react entry, so it must stay free of Node imports.
  */
 
 /** Query parameter the start route adds to the login page: `?vibe_auth_error=<code>`. */

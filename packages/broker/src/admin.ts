@@ -176,7 +176,7 @@ export async function buildAdmin(d: AdminDeps): Promise<{ router: Router; ready:
   const router = catchAsync(express.Router());
   router.use(vibeAuthExpress(auth));
   // The client package's login path and authentik's launch URL point under authPath; the console itself is at base.
-  // Keeps the query: start sends the browser back here with ?vibe_auth_error=idp_unreachable (1.0.29).
+  // Keeps the query: start sends the browser back here with ?vibe_auth_error=idp_unreachable (1.0.30).
   if (authPath !== base)
     router.get([authPath, `${authPath}/`, `${authPath}/admin`], (req, res) => {
       const q = req.originalUrl.indexOf("?");

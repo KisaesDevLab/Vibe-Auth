@@ -58,11 +58,11 @@ export interface DiscoveryOptions {
   internalBase?: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
-  /** Timeout of each signing-key (JWKS) fetch (1.0.29; default 15000, was 5000). */
+  /** Timeout of each signing-key (JWKS) fetch (1.0.30; default 15000, was 5000). */
   jwksTimeoutMs?: number;
 }
 
-/** Default wait for the IdP on the sign-in path: token exchange and JWKS fetch (1.0.29; was 10 s and 5 s). */
+/** Default wait for the IdP on the sign-in path: token exchange and JWKS fetch (1.0.30; was 10 s and 5 s). */
 export const DEFAULT_IDP_TIMEOUT_MS = 15_000;
 
 export function rewriteToInternalBase(url: string, internalBase: string): string {
@@ -91,7 +91,7 @@ export function forwardedHeadersFor(issuer: string, internalBase?: string): Reco
 
 /**
  * Where the discovery document is fetched from: through the internal base when configured (a
- * server-to-server call), else the public issuer. Also what the reachability probe asks (1.0.29).
+ * server-to-server call), else the public issuer. Also what the reachability probe asks (1.0.30).
  */
 export function discoveryFetchUrl(issuer: string, internalBase?: string): string {
   const wellKnown = normalizeIssuer(issuer) + ".well-known/openid-configuration";

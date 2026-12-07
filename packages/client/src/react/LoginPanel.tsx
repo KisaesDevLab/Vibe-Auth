@@ -17,7 +17,7 @@ export interface LoginPanelProps extends ClientOptions {
   onStatus?: (s: AuthStatusDto) => void;
   /**
    * The login-page error flag (`?vibe_auth_error=`) the start route sends the browser back with
-   * (1.0.29). Default: read from `window.location.search`. Pass `null` to show none (e.g. a product
+   * (1.0.30). Default: read from `window.location.search`. Pass `null` to show none (e.g. a product
    * that shows it itself), or the code when the product routes without the query string.
    */
   loginError?: string | null;

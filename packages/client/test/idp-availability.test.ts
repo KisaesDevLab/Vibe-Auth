@@ -4,7 +4,7 @@ import { FakeIdp } from "./fake-idp.js";
 import { loginViaBrowser, startHarness, type Harness } from "./harness.js";
 
 /**
- * 1.0.29, found by an end-to-end test of MyBooks firm sign-in through a real Vibe Appliance:
+ * 1.0.30, found by an end-to-end test of MyBooks firm sign-in through a real Vibe Appliance:
  * - `/auth/status` said reachable while authentik was stopped (discovery is cached for 6 hours),
  *   so the login page offered "Sign in with <firm>" and start sent the browser to a blank 502;
  * - a slow authentik turned a sign-in into a failure at the callback (exchange 10 s, keys 5 s).
@@ -46,7 +46,7 @@ function switchableFetch() {
   return { s, f };
 }
 
-describe("reachability is checked, not assumed from a cached discovery (1.0.29)", () => {
+describe("reachability is checked, not assumed from a cached discovery (1.0.30)", () => {
   it("status turns unreachable when the IdP stops, and start returns to the login page with the flag", async () => {
     await boot({ idpProbeCacheMs: 0 });
     expect((await status()).oidc.reachable).toBe(true);
@@ -120,7 +120,7 @@ describe("reachability is checked, not assumed from a cached discovery (1.0.29)"
   });
 });
 
-describe("token exchange: longer timeout, one retry when there was no answer (1.0.29)", () => {
+describe("token exchange: longer timeout, one retry when there was no answer (1.0.30)", () => {
   it("VIBE_OIDC_TIMEOUT_MS defaults to 15000 and is read from the environment", () => {
     expect(loadEnvConfig({}).VIBE_OIDC_TIMEOUT_MS).toBe(15_000);
     expect(loadEnvConfig({ VIBE_OIDC_TIMEOUT_MS: "30000" }).VIBE_OIDC_TIMEOUT_MS).toBe(30_000);
@@ -169,7 +169,7 @@ describe("token exchange: longer timeout, one retry when there was no answer (1.
   });
 });
 
-describe("exchangeCode retry rules (1.0.29)", () => {
+describe("exchangeCode retry rules (1.0.30)", () => {
   const provider = { tokenEndpoint: "http://idp.test/token/", internalHeaders: {} } as unknown as ResolvedProvider;
   const base = { provider, clientId: "c", redirectUri: "http://app.test/cb", code: "abc", codeVerifier: "v", retryDelayMs: 0 };
   const jsonRes = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });

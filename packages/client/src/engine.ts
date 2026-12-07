@@ -101,12 +101,12 @@ export interface VibeAuthOptions {
   requireResolvedRole?: boolean;
   /**
    * Milliseconds to wait for the identity provider on the sign-in path: the token exchange and the
-   * signing-key (JWKS) fetch (1.0.29). Default: VIBE_OIDC_TIMEOUT_MS, else 15000 (was 10000 for
+   * signing-key (JWKS) fetch (1.0.30). Default: VIBE_OIDC_TIMEOUT_MS, else 15000 (was 10000 for
    * the exchange and 5000 for the keys). The exchange is tried once more when it got no answer.
    */
   idpTimeoutMs?: number;
   /**
-   * Reachability probe (1.0.29): `/auth/status` and `/auth/oidc/start` check that the identity
+   * Reachability probe (1.0.30): `/auth/status` and `/auth/oidc/start` check that the identity
    * provider answers its discovery document, rather than trusting a discovery cached for hours.
    * Timeout of one probe in ms (default 2000).
    */
@@ -114,7 +114,7 @@ export interface VibeAuthOptions {
   /** How long a successful probe is reused, in ms (default 30000; a failed one at most 5000). */
   idpProbeCacheMs?: number;
   /**
-   * What `/auth/oidc/start` answers when the identity provider cannot be reached (1.0.29).
+   * What `/auth/oidc/start` answers when the identity provider cannot be reached (1.0.30).
    * "redirect" (default): back to the login page with `?vibe_auth_error=idp_unreachable`, which
    * `LoginPanel` shows. "page": the package's own "<IdP> is unavailable" page (503), as before.
    * Step-up, Test connection and desktop (loopback) sign-ins always get a page.
@@ -185,7 +185,7 @@ export class VibeAuth {
   private lastError: string | undefined;
   private discoveryTimer: NodeJS.Timeout | null = null;
   private discovering: Promise<ResolvedProvider | null> | null = null;
-  /** Last reachability probe of the discovered provider (1.0.29). */
+  /** Last reachability probe of the discovered provider (1.0.30). */
   private probe: { ok: boolean; at: number; error?: string } | null = null;
   private probing: Promise<void> | null = null;
   private backoffMs = 5000;
@@ -308,7 +308,7 @@ export class VibeAuth {
 
   /**
    * Discovered, and the last reachability probe (if any) succeeded. Synchronous: the probe itself
-   * runs on `/auth/status`, `/auth/oidc/start` and `checkIdpReachable()` (1.0.29).
+   * runs on `/auth/status`, `/auth/oidc/start` and `checkIdpReachable()` (1.0.30).
    */
   get idpReachable(): boolean {
     return this.provider !== null && this.probe?.ok !== false;
@@ -316,7 +316,7 @@ export class VibeAuth {
 
   /**
    * Is the identity provider answering right now? Asks its discovery document (through the
-   * internal base) with a short timeout, at most once per `idpProbeCacheMs` (1.0.29). Never
+   * internal base) with a short timeout, at most once per `idpProbeCacheMs` (1.0.30). Never
    * throws. Before discovery has succeeded it is false without a request: start and the
    * rediscovery timer own that.
    */
@@ -484,7 +484,7 @@ export class VibeAuth {
     const m = req.method.toUpperCase();
     try {
       if (sub === "/status" && m === "GET") {
-        // A real answer, not "discovered at some point in the last 6 hours" (1.0.29).
+        // A real answer, not "discovered at some point in the last 6 hours" (1.0.30).
         if (this.cfg.oidc && this.cfg.mode !== "local") await this.checkIdpReachable();
         return json(200, this.status() as unknown as Record<string, unknown>);
       }
@@ -566,7 +566,7 @@ export class VibeAuth {
     }
 
     // Discovered AND answering now: a discovery cached for hours says nothing about whether the
-    // IdP is up, and sending the browser to a stopped one ends on a blank proxy 502 (1.0.29).
+    // IdP is up, and sending the browser to a stopped one ends on a blank proxy 502 (1.0.30).
     const provider = await this.ensureProvider();
     if (!provider || !(await this.checkIdpReachable())) {
       if (test) return html(503, testResultPage({ ok: false, message: `Identity provider unreachable: ${this.lastError ?? "unknown error"}` }));
@@ -725,7 +725,7 @@ export class VibeAuth {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.log.warn("vibe-auth: token exchange/validation failed", { error: message });
-      // No answer from the IdP (1.0.29): say so, rather than "could not be validated".
+      // No answer from the IdP (1.0.30): say so, rather than "could not be validated".
       if ((err instanceof TokenExchangeError && err.noAnswer) || isKeyFetchNoAnswer(err)) {
         const timeout = (err instanceof TokenExchangeError && err.kind === "timeout") || (err as { code?: unknown }).code === "ERR_JWKS_TIMEOUT";
         return fail(

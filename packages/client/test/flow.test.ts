@@ -195,7 +195,7 @@ describe("modes and guards (Phase 3)", () => {
     expect(s.localLoginVisible).toBe(false);
   });
 
-  // 1.0.29: start sends the browser back to the login page with ?vibe_auth_error=idp_unreachable
+  // 1.0.30: start sends the browser back to the login page with ?vibe_auth_error=idp_unreachable
   // (it used to answer a 503 page; idpUnavailable: "page" keeps that, see idp-availability.test.ts).
   it("boot tolerance: unreachable IdP leaves local login working and start returns to the login page", async () => {
     idp = await new FakeIdp({ clientId: "ref-client", user: { ...baseUser } }).start();
