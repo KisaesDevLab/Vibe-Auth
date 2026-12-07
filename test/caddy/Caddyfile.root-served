@@ -1,0 +1,28 @@
+# Root-served test edge (compose.root-served.yml): mirrors the Appliance's
+# subdomain-per-app layout, one host per app —
+#   auth.localhost  /auth/* → authentik (routing.mounts, no prefix strip)
+#                   /*      → broker served at the ROOT (VIBE_AUTH_BASE_PATH=/);
+#                             its own admin sign-in lives under /broker/auth/oidc/*
+#   ref.localhost   /ref/*  → reference product
+# Browsers resolve *.localhost to loopback; test/scripts/root-served.mjs does the same for Node.
+{
+	auto_https off
+}
+
+http://auth.localhost:8080 {
+	@authBare path /auth
+	redir @authBare /auth/ permanent
+	handle /auth/* {
+		reverse_proxy vibe-auth-authentik-server:9000
+	}
+	handle {
+		reverse_proxy vibe-auth:8080
+	}
+}
+
+http://ref.localhost:8080 {
+	handle /ref/* {
+		reverse_proxy ref-app:3005
+	}
+	redir / /ref/ permanent
+}
