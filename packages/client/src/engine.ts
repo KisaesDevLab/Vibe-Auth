@@ -14,12 +14,13 @@ import type {
 import { SINGLE_TENANT } from "./adapters/types.js";
 import { MemoryIdentityStore } from "./adapters/memory.js";
 import { consoleAuditSink, makeAudit, type Audit } from "./audit.js";
-import { AUTH_MODES, defaultBreakglassEmail, loadEnvConfig, loopbackPortPredicate, unmappedDefaultGroups, type AuthMode, type EffectiveConfig, type EnvConfig, type RoleVocabulary } from "./config.js";
+import { AUTH_MODES, defaultBreakglassEmail, loadEnvConfig, loopbackPortPredicate, unmappedDefaultGroups, type AuthMode, type EffectiveConfig, type EnvConfig, type OidcConfig, type RoleVocabulary } from "./config.js";
 import { discover, type ResolvedProvider } from "./discovery.js";
-import { formBody, header, html, json, parseUrl, redirect, requestOrigin, safeReturnTo, type HttpRequest, type HttpResponse } from "./http.js";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { formBody, header, html, json, parseUrl, redirect, requestIsHttps, requestOrigin, safeReturnTo, type HttpRequest, type HttpResponse } from "./http.js";
 import { linkOrProvision } from "./identity.js";
 import { idpUnavailablePage, loggedOutPage, loginErrorPage, loopbackHandoffPage, testResultPage } from "./pages.js";
-import { MemoryExchangeStore, MemoryPendingLoginStore, PENDING_TTL_MS, codeChallengeS256, newPendingLogin, type PendingLogin, type PendingLoginStore } from "./pkce.js";
+import { MemoryExchangeStore, MemoryPendingLoginStore, PENDING_TTL_MS, base64url, codeChallengeS256, newPendingLogin, randomToken, type PendingLogin, type PendingLoginStore } from "./pkce.js";
 import { amrSatisfiesMfa, resolveRole } from "./roles.js";
 import { MemorySettingsStore, envManaged, ignoredStoredConnection, modeManaged, plaintextSecretWrap, resolveEffectiveConfig } from "./settings.js";
 import { exchangeCode, fetchUserInfo, validateIdToken, validateLogoutToken, type IdTokenClaims } from "./tokens.js";
@@ -84,7 +85,23 @@ export interface VibeAuthOptions {
    * older than the step-up's start by more than this.
    */
   reauthPromptMaxAgeSeconds?: number;
+  /**
+   * `Secure` flag of the sign-in cookie (1.0.28, login CSRF). Default: on when the callback URL is
+   * https and the start request did not arrive over plain http (a trusted X-Forwarded-Proto, else
+   * the socket). Pass the product's own switch (e.g. `cookiesAreSecure()`) to match its cookies.
+   */
+  loginCookieSecure?: boolean | ((req: HttpRequest) => boolean);
+  /**
+   * Refuse a sign-in whose ID token resolves to no role, even for a user already linked or found by
+   * email (1.0.28; default false). Off, such a user keeps the role stored in the product, which is
+   * what products want (owner 2026-12-06). The broker's admin console turns it on, so membership of
+   * an admin group is required at every sign-in.
+   */
+  requireResolvedRole?: boolean;
 }
+
+/** Name prefix of the per-sign-in cookie that binds a callback to the browser that started it (1.0.28). */
+export const LOGIN_COOKIE_PREFIX = "vibe_auth_login_";
 
 /**
  * Step-up asks for a new sign-in unless the last one was within this many seconds (owner
@@ -478,7 +495,11 @@ export class VibeAuth {
       if (cur?.sid && cur.issuer === provider.issuer) holdOn = cur;
     }
 
+    // Login CSRF (1.0.28): the callback must come back to the browser that started this sign-in.
+    // A random value goes into a cookie scoped to the callback path; the pending login keeps its hash.
+    const binding = randomToken(32);
     const pending = newPendingLogin({
+      browserBinding: sha256Hex(binding),
       returnTo: safeReturnTo(query.get("return_to"), this.opts.defaultReturnTo ?? this.basePath + "/"),
       test,
       loopbackPort,
@@ -509,7 +530,23 @@ export class VibeAuth {
       url.searchParams.set("prompt", "login");
       url.searchParams.set("max_age", String(this.reauthPromptMaxAge()));
     }
-    return redirect(url.toString());
+    const res = redirect(url.toString());
+    res.cookies = [this.loginCookie(req, pending.state, binding, Math.floor(PENDING_TTL_MS / 1000))];
+    return res;
+  }
+
+  /**
+   * The sign-in cookie: HttpOnly, SameSite=Lax (sent on the IdP's top-level redirect back, also
+   * from authentik on another port of the same host), scoped to the callback path as the browser
+   * sees it (the redirect URI carries any prefix the proxy strips), one per sign-in so tabs do not
+   * clash. Secure exactly when the product's cookies can be (see `loginCookieSecure`).
+   */
+  private loginCookie(req: HttpRequest, state: string, value: string, maxAgeSec: number): string {
+    const cb = new URL(this.redirectUriFor(req));
+    const opt = this.opts.loginCookieSecure;
+    const secure =
+      typeof opt === "function" ? opt(req) : typeof opt === "boolean" ? opt : cb.protocol === "https:" && requestIsHttps(req, this.opts.trustProxy ?? true) !== false;
+    return `${loginCookieName(state)}=${value}; Path=${cb.pathname}; Max-Age=${maxAgeSec}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
   }
 
   // ---------------------------------------------------------------- OIDC callback
@@ -522,6 +559,14 @@ export class VibeAuth {
     if (!pending) {
       return html(400, loginErrorPage({ title: "Sign-in expired", message: "This sign-in attempt has expired or was already used. Please try again.", loginPath: this.loginPath }));
     }
+    // The state is known to be ours from here on, so it may name a cookie. Whatever happens, the
+    // sign-in cookie is spent: clear it on every answer.
+    const r = await this.completeCallback(req, query, oidc, pending);
+    r.cookies = [...(r.cookies ?? []), this.loginCookie(req, pending.state, "", 0)];
+    return r;
+  }
+
+  private async completeCallback(req: HttpRequest, query: URLSearchParams, oidc: OidcConfig, pending: PendingLogin): Promise<HttpResponse> {
     // The hold this re-sign-in owns (a newer re-sign-in from the same session takes it over).
     const hold = pending.holdSid ? this.holds.get(pending.holdSid) : undefined;
     const ownHold = hold && hold.state === pending.state ? hold : undefined;
@@ -531,6 +576,12 @@ export class VibeAuth {
       if (pending.test) return html(200, testResultPage({ ok: false, reason, message }));
       return html(401, loginErrorPage({ title: "Sign-in failed", message, loginPath: this.loginPath }));
     };
+
+    // Login CSRF (1.0.28): a callback opened in a browser that did not start this sign-in (an
+    // attacker's own sign-in, stopped before the callback and sent to a victim) is refused.
+    if (!this.browserMatches(req, pending)) {
+      return fail("browser_mismatch", "This sign-in was not started in this browser, or it took too long. Start sign-in again.");
+    }
 
     const errParam = query.get("error");
     if (errParam) return fail(errParam, query.get("error_description") ?? `The identity provider returned "${errParam}".`);
@@ -632,6 +683,7 @@ export class VibeAuth {
       allowJit: oidc.allowJit,
       vocabulary: this.product.roles,
       syncRoles: this.opts.syncRoles ?? true,
+      requireResolvedRole: this.opts.requireResolvedRole ?? false,
       ip: req.ip,
     });
     if (!linked.ok) {
@@ -676,6 +728,16 @@ export class VibeAuth {
     }
     await success();
     return redirect(pending.returnTo);
+  }
+
+  /** Does this browser bring the sign-in cookie set when this sign-in started? */
+  private browserMatches(req: HttpRequest, pending: PendingLogin): boolean {
+    if (!pending.browserBinding) return false;
+    const got = readCookie(req, loginCookieName(pending.state));
+    if (!got) return false;
+    const a = Buffer.from(sha256Hex(got), "hex");
+    const b = Buffer.from(pending.browserBinding, "hex");
+    return a.length === b.length && timingSafeEqual(a, b);
   }
 
   // ---------------------------------------------------------------- step-up re-authentication
@@ -1111,6 +1173,26 @@ export class VibeAuth {
     // The popup navigates to start?test=1, which re-checks admin authorization on the cookie.
     return json(200, { url: `${this.basePath}/auth/oidc/start?test=1` });
   }
+}
+
+function sha256Hex(v: string): string {
+  return createHash("sha256").update(v).digest("hex");
+}
+
+/** One cookie per sign-in, named from its state (unguessable, already in the callback URL). */
+function loginCookieName(state: string): string {
+  return LOGIN_COOKIE_PREFIX + base64url(createHash("sha256").update(state).digest()).slice(0, 22);
+}
+
+function readCookie(req: HttpRequest, name: string): string | undefined {
+  const raw = req.headers.cookie;
+  for (const line of Array.isArray(raw) ? raw : [raw ?? ""]) {
+    for (const part of line.split(";")) {
+      const i = part.indexOf("=");
+      if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim() || undefined;
+    }
+  }
+  return undefined;
 }
 
 export function createVibeAuth(opts: VibeAuthOptions): VibeAuth {

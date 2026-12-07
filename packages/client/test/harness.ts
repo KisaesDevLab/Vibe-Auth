@@ -178,6 +178,21 @@ export async function startHarness(env: Record<string, string>, extra: Partial<V
   };
 }
 
+/**
+ * A minimal browser cookie jar over "name=value" strings: every Set-Cookie (there may be several)
+ * replaces the cookie of that name, and Max-Age=0 removes it. Path and Secure are not modelled;
+ * tests that care assert on the Set-Cookie strings themselves.
+ */
+export function absorbCookies(cookies: string[], res: Response): void {
+  for (const sc of res.headers.getSetCookie()) {
+    const kv = sc.split(";")[0]!;
+    const name = kv.slice(0, kv.indexOf("="));
+    const i = cookies.findIndex((c) => c.startsWith(name + "="));
+    if (i >= 0) cookies.splice(i, 1);
+    if (!/;\s*max-age=0(;|$)/i.test(sc)) cookies.push(kv);
+  }
+}
+
 /** Follows the redirect chain from /auth/oidc/start through the fake IdP back to the app, collecting cookies. */
 export async function loginViaBrowser(base: string, startPath = "/auth/oidc/start", cookies: string[] = []) {
   let url = base + startPath;
@@ -187,8 +202,7 @@ export async function loginViaBrowser(base: string, startPath = "/auth/oidc/star
   for (let i = 0; i < 8; i++) {
     const res = await fetch(url, { redirect: "manual", headers: { cookie: cookies.join("; ") } });
     lastStatus = res.status;
-    const sc = res.headers.get("set-cookie");
-    if (sc) cookies.push(sc.split(";")[0]!);
+    absorbCookies(cookies, res);
     lastLocation = res.headers.get("location") ?? "";
     if (res.status >= 300 && res.status < 400 && lastLocation) {
       // The callback's redirect is the end of the flow; report its Location.

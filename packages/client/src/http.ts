@@ -20,6 +20,13 @@ export interface HttpResponse {
   status: number;
   headers: Record<string, string>;
   body?: string | Buffer | Record<string, unknown> | unknown[];
+  /**
+   * Set-Cookie values the engine adds (1.0.28: the sign-in browser binding). Kept apart from
+   * `headers` so a response can carry several, and so they are APPENDED to any cookie a session
+   * adapter already wrote on the raw response. `sendHttpResponse` and the Fastify plugin emit them;
+   * a product that writes an HttpResponse by hand must too.
+   */
+  cookies?: string[];
 }
 
 export function json(status: number, body: Record<string, unknown> | unknown[], headers: Record<string, string> = {}): HttpResponse {
@@ -69,6 +76,18 @@ export function requestOrigin(req: HttpRequest, trustProxy: boolean): string {
   const host = fwdHost ?? header(req, "host") ?? "localhost";
   const proto = fwdProto ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
   return `${proto}://${host}`;
+}
+
+/**
+ * Is this request on https as far as the server can tell? A trusted X-Forwarded-Proto wins; else
+ * the socket's own TLS. Undefined when neither is known (no proxy header and no socket to ask).
+ */
+export function requestIsHttps(req: HttpRequest, trustProxy: boolean): boolean | undefined {
+  const fwdProto = trustProxy ? header(req, "x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() : undefined;
+  if (fwdProto) return fwdProto === "https";
+  const r = req.raw?.req as { socket?: { encrypted?: boolean }; raw?: { socket?: { encrypted?: boolean } } } | undefined;
+  const sock = r?.socket ?? r?.raw?.socket;
+  return sock ? sock.encrypted === true : undefined;
 }
 
 /** Only allow same-origin relative paths for post-login redirects. */

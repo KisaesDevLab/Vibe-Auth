@@ -1,5 +1,5 @@
 // @kisaesdevlab/vibe-auth — server entry
-export { createVibeAuth, VibeAuth, type VibeAuthOptions, type AuthStatus, type Logger } from "./engine.js";
+export { createVibeAuth, VibeAuth, LOGIN_COOKIE_PREFIX, type VibeAuthOptions, type AuthStatus, type Logger } from "./engine.js";
 export { vibeAuthExpress, guardLocalLogin, toHttpRequest, sendHttpResponse } from "./express.js";
 export { vibeAuthFastify, type VibeAuthFastifyOptions } from "./fastify.js";
 export * from "./adapters/types.js";

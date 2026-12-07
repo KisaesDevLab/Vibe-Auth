@@ -16,6 +16,8 @@ export function toHttpRequest(req: Request, res: Response): HttpRequest {
 export function sendHttpResponse(res: Response, r: HttpResponse): void {
   res.status(r.status);
   for (const [k, v] of Object.entries(r.headers)) res.setHeader(k, v);
+  // Appended, never set: a session adapter may already have written its own cookie on `res`.
+  for (const c of r.cookies ?? []) res.append("Set-Cookie", c);
   if (r.body === undefined || r.body === "") return void res.end();
   if (typeof r.body === "string" || Buffer.isBuffer(r.body)) return void res.end(r.body);
   res.end(JSON.stringify(r.body));

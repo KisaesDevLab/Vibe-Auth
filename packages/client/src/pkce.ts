@@ -25,6 +25,11 @@ export interface PendingLogin {
   userId?: string;
   /** The OP session (`sid`) a back-channel logout is held for during this re-sign-in (1.0.21). */
   holdSid?: string;
+  /**
+   * SHA-256 (hex) of the random value in the sign-in cookie set on the browser that started this
+   * sign-in (1.0.28, login CSRF). The callback refuses a browser that does not bring it.
+   */
+  browserBinding?: string;
 }
 
 export interface PendingLoginStore {

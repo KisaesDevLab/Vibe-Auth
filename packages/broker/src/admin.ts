@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Request, Response, Router } from "express";
 import express from "express";
-import { createVibeAuth, createPgStores, vibeAuthExpress, type SessionAdapter, type SessionIdentity, type UserAdapter, type VibeUser } from "@kisaesdevlab/vibe-auth";
+import { createVibeAuth, createPgStores, vibeAuthExpress, type SessionAdapter, type SessionIdentity, type UserAdapter, type VibeAuthOptions, type VibeUser } from "@kisaesdevlab/vibe-auth";
 import type { AppAccess } from "./access.js";
 import type { Authentik } from "./authentik.js";
 import { AuthentikError } from "./authentik.js";
@@ -113,6 +113,21 @@ function brokerSessions(db: Db, secure: boolean): SessionAdapter {
   };
 }
 
+/**
+ * How the console signs admins in. Only an admin group resolves to the one role ("admin"), and the
+ * console requires that at EVERY sign-in (owner 2026-12-06): a stored admin row whose current token
+ * no longer resolves to admin (removed from vibe-admin / vibe-it in authentik) is refused, not
+ * signed in on the role it had. Products keep the package default (the stored role stays).
+ */
+export function adminSignIn(secureCookies: boolean) {
+  return {
+    product: { slug: ADMIN_APP_SLUG, name: "Vibe Auth Admin", roles: { roles: ["admin"], adminRole: "admin", defaultRoleMap: { "vibe-admin": "admin", "vibe-it": "admin" } } },
+    requireResolvedRole: true,
+    // The sign-in cookie (login CSRF, 1.0.28) is Secure exactly when the console's own cookie is.
+    loginCookieSecure: secureCookies,
+  } satisfies Partial<VibeAuthOptions>;
+}
+
 export async function buildAdmin(d: AdminDeps): Promise<{ router: Router; ready: () => Promise<void> }> {
   const cfg = d.cfg();
   // Self-registration: the broker is an SSO-capable product like any other.
@@ -133,10 +148,11 @@ export async function buildAdmin(d: AdminDeps): Promise<{ router: Router; ready:
   });
 
   const stores = createPgStores({ query: (s, p) => d.db.query(s, p), tables: { identities: "vibe_broker_identities", settings: "vibe_broker_settings", revocations: "vibe_broker_revocations" } });
+  const secureCookies = cfg.VIBE_AUTH_SCHEME === "https";
   const auth = createVibeAuth({
-    product: { slug: ADMIN_APP_SLUG, name: "Vibe Auth Admin", roles: { roles: ["admin"], adminRole: "admin", defaultRoleMap: { "vibe-admin": "admin", "vibe-it": "admin" } } },
+    ...adminSignIn(secureCookies),
     users: brokerUsers(d.db),
-    session: brokerSessions(d.db, cfg.VIBE_AUTH_SCHEME === "https"),
+    session: brokerSessions(d.db, secureCookies),
     identities: stores.identities,
     settings: stores.settings,
     audit: d.audit,
