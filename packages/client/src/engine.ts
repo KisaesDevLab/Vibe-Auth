@@ -377,16 +377,16 @@ export class VibeAuth {
     const m = req.method.toUpperCase();
     try {
       if (sub === "/status" && m === "GET") return json(200, this.status() as unknown as Record<string, unknown>);
-      if (sub === "/me" && m === "GET") return this.handleMe(req);
-      if (sub === "/oidc/start" && m === "GET") return this.handleStart(req, query);
-      if (sub === "/oidc/callback" && m === "GET") return this.handleCallback(req, query);
-      if (sub === "/oidc/backchannel" && m === "POST") return this.handleBackchannel(req);
-      if (sub === "/oidc/logout" && (m === "GET" || m === "POST")) return this.handleLogout(req, query);
+      if (sub === "/me" && m === "GET") return await this.handleMe(req);
+      if (sub === "/oidc/start" && m === "GET") return await this.handleStart(req, query);
+      if (sub === "/oidc/callback" && m === "GET") return await this.handleCallback(req, query);
+      if (sub === "/oidc/backchannel" && m === "POST") return await this.handleBackchannel(req);
+      if (sub === "/oidc/logout" && (m === "GET" || m === "POST")) return await this.handleLogout(req, query);
       if (sub === "/oidc/logged-out" && m === "GET") return html(200, loggedOutPage({ loginPath: this.loginPath, idpName: this.status().oidc.idpName }));
-      if (sub === "/oidc/exchange" && m === "POST") return this.handleExchange(req);
-      if (sub === "/settings" && m === "GET") return this.handleGetSettings(req);
-      if (sub === "/settings" && m === "PUT") return this.handlePutSettings(req);
-      if (sub === "/settings/test" && m === "POST") return this.handleTestStart(req);
+      if (sub === "/oidc/exchange" && m === "POST") return await this.handleExchange(req);
+      if (sub === "/settings" && m === "GET") return await this.handleGetSettings(req);
+      if (sub === "/settings" && m === "PUT") return await this.handlePutSettings(req);
+      if (sub === "/settings/test" && m === "POST") return await this.handleTestStart(req);
       return json(404, { error: "not_found" });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -812,7 +812,11 @@ export class VibeAuth {
       if (hold && (!parsed.sub || parsed.sub === hold.subject)) {
         if (!hold.held) {
           hold.held = { sub: parsed.sub, sid: parsed.sid, at: new Date() };
-          hold.timer = setTimeout(() => void this.releaseHold(hold.sid, "expired"), Math.max(0, hold.expiresAt - Date.now()) + 1000);
+          hold.timer = setTimeout(() => {
+            this.releaseHold(hold.sid, "expired").catch((err) =>
+              this.log.error("vibe-auth: held logout could not be carried out", { sid: hold.sid, error: err instanceof Error ? err.message : String(err) }),
+            );
+          },Math.max(0, hold.expiresAt - Date.now()) + 1000);
           hold.timer.unref?.();
         }
         await this.audit("vibe.auth.logout.held", { method: "oidc", initiated_by: "idp", sid: parsed.sid, until: new Date(hold.expiresAt).toISOString() });
@@ -860,12 +864,9 @@ export class VibeAuth {
     if (prev) {
       // A newer re-sign-in from the same session takes the hold over (and any logout already held).
       prev.state = pending.state;
-      prev.expiresAt = expiresAt;
-      if (prev.timer) {
-        clearTimeout(prev.timer);
-        prev.timer = setTimeout(() => void this.releaseHold(prev.sid, "expired"), Math.max(0, expiresAt - Date.now()) + 1000);
-        prev.timer.unref?.();
-      }
+      // Once a logout is held its deadline is fixed (D34: held at most the pending-login lifetime):
+      // restarting step-up must not put a sign-out off for ever.
+      if (!prev.held) prev.expiresAt = expiresAt;
       return;
     }
     if (this.holds.size >= 5000) return; // never unbounded; past this a re-sign-in simply is not protected

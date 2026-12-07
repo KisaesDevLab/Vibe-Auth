@@ -74,7 +74,10 @@ export function requestOrigin(req: HttpRequest, trustProxy: boolean): string {
 /** Only allow same-origin relative paths for post-login redirects. */
 export function safeReturnTo(v: string | null | undefined, fallback = "/"): string {
   if (!v) return fallback;
-  if (!v.startsWith("/") || v.startsWith("//") || v.startsWith("/\\")) return fallback;
-  if (/[\r\n]/.test(v)) return fallback;
+  // Browsers drop tab/CR/LF anywhere in a URL and read "\" as "/", so "/\t/evil.example" or
+  // "/\evil.example" would leave the origin: refuse every control character and every backslash.
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f\\]/.test(v)) return fallback;
+  if (!v.startsWith("/") || v.startsWith("//")) return fallback;
   return v;
 }
