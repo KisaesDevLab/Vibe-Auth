@@ -20,9 +20,10 @@ When the outage is over, rotate the break-glass password: `sudo vibe identity ro
 sudo vibe identity status vibe-tb          # registered? mode? provider healthy?
 docker logs vibe-auth --tail 100           # broker
 docker logs vibe-auth-authentik-server --tail 100
-curl -s http://vibe-auth:8080/vibe-auth/health   # from inside vibe_net (docker exec vibe-console curl ...)
+docker exec vibe-console curl -s http://vibe-auth:8080/health   # broker health from inside vibe_net
 ```
-Common causes: Postgres down (health shows `db:false`), authentik still migrating after an upgrade (wait), a host/IP change without a rebase (R5).
+`/health` answers at the bare path whatever the broker's base path (`/vibe-auth` on a shared host, the root of `auth.<domain>` in subdomain-per-app mode). It reports `ok`, `db` and `authentik` (true once the broker has bootstrapped authentik; it stays true if authentik goes down later, so also check authentik's own log).
+Common causes: Postgres down (health answers 503 with `db:false`; broker images up to 1.0.26 exit instead and Docker restarts them once Postgres is back, so the health check fails without showing `db:false`), authentik still migrating after an upgrade (wait), a host/IP change without a rebase (R4).
 
 ## R4. The firm's IP address or domain changed, or the routing mode was switched
 ```
@@ -31,17 +32,18 @@ sudo vibe identity rebase
 Re-derives every product's issuer and redirect URIs and recreates the products. The console runs this automatically after a Network settings save; run it by hand after a manual change to `/opt/vibe/state.json`.
 
 ## R5. A product cannot sign in after an update ("Fix")
-Console → Identity → the product → **Register / Fix**, or `sudo vibe identity register <slug>`. Idempotent: keeps the client id, rewrites the env block, recreates the product, ensures the break-glass account.
+Appliance console → **Single sign-on (Vibe Auth)** panel → the product → **Fix registration** (**Register** if it was never registered), or `sudo vibe identity register <slug>`. Idempotent: keeps the client id, rewrites the env block, recreates the product, ensures the break-glass account.
 
 ## R6. Rotate a product's client secret
-`sudo vibe identity rotate <slug>` (or the console button). No user impact; the product restarts once.
+`sudo vibe identity rotate <slug>` (or **Rotate secret** in the console's Single sign-on panel). The product restarts once with the new secret. People already signed in to the product stay signed in.
 
 ## R7. Turn single sign-on off for one product / for everything
-- One product: Console → Identity → **Disable SSO** (`sudo vibe identity disable <slug>`): registration dropped, mode back to `local`, product restarted.
+- One product: Appliance console → Single sign-on panel → **Disable SSO** (`sudo vibe identity disable <slug>`): registration dropped, mode back to `local`, product restarted.
 - Everything: disabling the Vibe Auth app does this for every product first, then stops Vibe Auth.
 
 ## R8. Backup and restore
-Vibe Backup captures database `vibe_auth` and the `vibe-auth-media` / `vibe-auth-data` volumes through `deploy/backup.contract.yaml`. **Restore order matters** (QUESTIONS Q9): Postgres globals → `vibe-auth` module → products. After the Vibe Auth restore its `post_restore` hook runs a rebase + verify; then re-run `sudo vibe identity register-all` if any product reports "provider missing".
+Vibe Backup captures database `vibe_auth` and the `vibe-auth-media` / `vibe-auth-data` volumes through `deploy/backup.contract.yaml`. **Restore order matters** (QUESTIONS Q9): Postgres globals → `vibe-auth` module → products. After the Vibe Auth restore its `post_restore` hook (`/app/hooks/post-restore.sh` in the broker container) runs a rebase + verify; then re-run `sudo vibe identity register-all` if any product reports "provider missing". To run the hook by hand: `docker exec vibe-auth sh /app/hooks/post-restore.sh` (prints the verify result as JSON; every entry should read `"ok":true`). Broker images up to 1.0.26 build the wrong URL for a root-served broker (subdomain-per-app) and the hook fails after five minutes; there, run `sudo vibe identity rebase` instead.
+**Check that the backup really contains Vibe Auth's files.** On the Appliance the broker's `/data` (audit log) and authentik's `/data` (uploaded logos), `/templates` (the welcome-email template) and `/certs` are host directories under `/opt/vibe/data/apps/vibe-auth/` (`data`, `media`, `templates`, `certs`), not the named volumes the contract lists; Vibe Backup copies only named volumes mounted in the broker container (QUESTIONS.md, Open: "backup contract vs Appliance storage"). Until that is settled, copy `/opt/vibe/data/apps/vibe-auth/` in your off-box backup. The database `vibe_auth` holds everything else (users, MFA devices, registrations, flows).
 Secrets that must survive with the backup: `VIBE_AUTH_AUTHENTIK_SECRET_KEY`, `VIBE_AUTH_SECRET_KEY` (both in `/opt/vibe/env/vibe-auth.env`, root-600 — include `/opt/vibe/env` in your off-box copy of CREDENTIALS).
 
 ## R9. Upgrade authentik
@@ -51,4 +53,4 @@ The image is pinned by digest in `apps/vibe-auth.yml`. `sudo vibe update vibe-au
 Vibe Auth admin → Overview → "Disable enforcement (logged)". Recorded as `vibe.auth.mfa.enforcement.disabled` with the administrator's identity (D23). Re-enable from the same place.
 
 ## R11. Emergency access to the Vibe Auth console itself
-`http://<host-ip>:5180/vibe-auth/admin` (emergency proxy; LAN/Tailscale only). Signing in still needs the `/auth/` route; if authentik is down, use the products' break-glass accounts (R2) — the console has no local password by design.
+`http://<host-ip>:5180/vibe-auth/admin` (emergency proxy straight to the broker; LAN/Tailscale only). In subdomain-per-app mode the broker is root-served, so it is `http://<host-ip>:5180/admin`. Signing in still needs the `/auth/` route; if authentik is down, use the products' break-glass accounts (R2) — the console has no local password by design.

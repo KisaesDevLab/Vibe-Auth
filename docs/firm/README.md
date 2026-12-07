@@ -5,7 +5,7 @@ Vibe Auth gives every member of the firm one sign-in for every Vibe product. It 
 ## Turning it on (10 minutes)
 
 1. **Enable Vibe Auth** in the Appliance console → Apps → Vibe Auth → Enable. Wait for the green health badge (about two minutes on first start).
-2. **Run the setup wizard.** Console → Identity → "Setup required" shows a link and a one-time token. Open the link, enter your firm name, your name, email and a password (12+ characters). This makes you the first identity administrator.
+2. **Run the setup wizard.** Console → **Single sign-on (Vibe Auth)** panel → "needs setup" shows the setup URL and a one-time token (also `sudo vibe identity setup-token`). Open the link, enter your firm name, your name, email and a password (12+ characters). This makes you the first identity administrator.
 3. **Sign in once** at the link on the confirmation page and enrol multi-factor authentication (an authenticator app or a security key). MFA is required for everyone by default.
 4. **Add your staff** in Vibe Auth → Users (or connect Microsoft 365 / Google Workspace — see below) and put each person in the right group:
    | Group | Meaning in products |
@@ -19,7 +19,7 @@ Vibe Auth gives every member of the firm one sign-in for every Vibe product. It 
    **Set up outbound email** (Vibe Auth → Email, or the optional section of the setup wizard): enter your mail server (Microsoft 365: `smtp.office365.com`, port 587, STARTTLS, a mailbox with "Authenticated SMTP" on; Google Workspace: `smtp.gmail.com`, port 587, an app password) and click "Send me a test email". Until this is done, staff cannot use "Forgot password?" on the sign-in page and must ask an administrator for a reset link (Users → "Reset link").
 5. **Choose who can use each product (optional).** By default every person in Vibe Auth can sign in to every product. To limit one: Vibe Auth → Products → **Restrict**, then tick people in the **Apps** column on the Users page. `vibe-admin` members can always sign in everywhere. A person who is not ticked sees "Permission denied" when they try, and the product disappears from their app list. Unticking someone signs them out of all products at once; they sign back in to the ones they still have. "Open to everyone" reverses it and keeps your ticked list for later.
    This controls single sign-on only. While a product is in `both` mode, someone who still has a local password for that product can use it; switch the product to `oidc_only` when you need the restriction to be complete.
-6. **Switch each product to single sign-on.** Console → Identity → the product → mode:
+6. **Switch each product to single sign-on.** Console → Single sign-on (Vibe Auth) panel → the product → mode:
    - `local` (default): password sign-in only, exactly as before.
    - `both`: password sign-in and a "Sign in with <firm>" button.
    - `oidc_only`: single sign-on only. Only the `vibe-breakglass` emergency account can still use a password (see Runbooks).
@@ -43,7 +43,7 @@ Vibe Auth → Identity sources → Google. Create an OAuth client (Web) in Googl
 | | URL |
 |---|---|
 | Sign-in page | `https://<your appliance>/auth/` (or `https://auth.<domain>/auth/` in subdomain mode) |
-| Vibe Auth admin console | `https://<your appliance>/vibe-auth/admin` |
+| Vibe Auth admin console | `https://<your appliance>/vibe-auth/admin` (or `https://auth.<domain>/admin` in subdomain mode) |
 | Full authentik admin (advanced) | Vibe Auth admin → "Open authentik admin" |
 
 See [runbooks.md](runbooks.md) for emergencies.
