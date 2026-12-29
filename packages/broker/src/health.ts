@@ -16,3 +16,12 @@ export async function healthReport(d: {
   const ok = dbOk && !!d.boot && d.ready;
   return { status: ok ? 200 : 503, body: { ok, db: dbOk, authentik: !!d.boot, authentikVersion: d.boot?.version, bootError: d.bootError, setupDone, version: d.version } };
 }
+
+/**
+ * Where health is served. /vibe-auth/health is the address other products check (the Sentinel
+ * installer's preflight, the Appliance's identity check) whatever the routing, so a root-served
+ * broker (base "", the Appliance's subdomain-per-app mode) answers there too; it used to be a 404.
+ */
+export function healthPaths(base: string): string[] {
+  return [...new Set([`${base}/health`, "/health", "/vibe-auth/health"])];
+}

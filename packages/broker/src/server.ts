@@ -12,7 +12,7 @@ import { bootstrapAuthentik, type BootstrapResult, ensureBaseUrl } from "./boots
 import { loadConfig, rebaseConfig, type BrokerConfig } from "./config.js";
 import { Db } from "./db.js";
 import { EmailConfig } from "./email.js";
-import { healthReport } from "./health.js";
+import { healthPaths, healthReport } from "./health.js";
 import { createLogger } from "./log.js";
 import { MfaMethods } from "./mfa.js";
 import { NotFound, registrationInput, Registrations } from "./registrations.js";
@@ -59,7 +59,7 @@ export async function main(): Promise<void> {
   const base = cfg.VIBE_AUTH_BASE_PATH;
 
   // ---- health / version (unauthenticated; §2.2 healthcheck)
-  app.get([`${base}/health`, "/health"], async (_req, res) => {
+  app.get(healthPaths(base), async (_req, res) => {
     const r = await healthReport({ probeDb: () => db.query("SELECT 1"), setupDone: async () => (await setup.state()).done, boot, ready, bootError, version: cfg.VIBE_AUTH_VERSION });
     res.status(r.status).json(r.body);
   });
