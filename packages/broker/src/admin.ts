@@ -3,6 +3,7 @@ import type { Request, Response, Router } from "express";
 import express from "express";
 import { createVibeAuth, createPgStores, vibeAuthExpress, type SessionAdapter, type SessionIdentity, type UserAdapter, type VibeAuthOptions, type VibeUser } from "@kisaesdevlab/vibe-auth";
 import type { AppAccess } from "./access.js";
+import { ApplianceError, type Appliances } from "./appliances.js";
 import type { Authentik } from "./authentik.js";
 import { AuthentikError } from "./authentik.js";
 import type { BootstrapResult } from "./bootstrap.js";
@@ -36,6 +37,7 @@ export interface AdminDeps {
   email: EmailConfig;
   mfa: MfaMethods;
   access: AppAccess;
+  appliances: Appliances;
   log: Logger;
 }
 
@@ -142,7 +144,7 @@ export async function buildAdmin(d: AdminDeps): Promise<{ router: Router; ready:
     baseUrl: authPublicBase,
     redirectPaths: ["/auth/oidc/callback"],
     logoutPaths: ["/auth/oidc/backchannel"],
-    publicPaths: ["/health", "/version", "/registrations", "/rebase", "/setup"],
+    publicPaths: ["/health", "/version", "/registrations", "/appliances", "/rebase", "/setup"],
     edgeGate: false,
     extraRedirectUris: [],
   });
@@ -391,6 +393,46 @@ export async function buildAdmin(d: AdminDeps): Promise<{ router: Router; ready:
     } catch (e) {
       res.status(e instanceof SmtpError ? 502 : 400).json({ error: (e as Error).message });
     }
+  });
+
+  // Other appliances that sign in through this Vibe Auth (appliances.ts).
+  const applianceFailed = (res: Response, e: unknown) => {
+    if (!(e instanceof ApplianceError)) throw e;
+    return res.status(e.status).json({ error: e.message });
+  };
+  api.get("/appliances", async (_req, res) => {
+    const regs = await d.regs.list();
+    res.json((await d.appliances.list()).map((a) => ({ ...a, apps: regs.filter((r) => r.applianceId === a.id).map((r) => ({ slug: r.slug, name: r.displayName.replace(` (${a.name})`, ""), baseUrl: r.baseUrl })) })));
+  });
+  api.post("/appliances", async (req, res) => {
+    try {
+      const r = await d.appliances.createCode((req.body as { name?: unknown }).name, d.cfg().brokerPublicBase, actor(req));
+      d.audit.emit({ type: "vibe.auth.settings.changed", at: new Date().toISOString(), what: "appliance_code_created", appliance: r.appliance.name, appliance_id: r.appliance.id, actor: actor(req) });
+      res.status(201).json(r);
+    } catch (e) {
+      applianceFailed(res, e);
+    }
+  });
+  api.post("/appliances/:id/code", async (req, res) => {
+    try {
+      const r = await d.appliances.renewCode(req.params.id, d.cfg().brokerPublicBase);
+      d.audit.emit({ type: "vibe.auth.settings.changed", at: new Date().toISOString(), what: "appliance_code_created", appliance: r.appliance.name, appliance_id: r.appliance.id, actor: actor(req) });
+      res.status(201).json(r);
+    } catch (e) {
+      applianceFailed(res, e);
+    }
+  });
+  api.delete("/appliances/:id", async (req, res) => {
+    const a = await d.appliances.get(req.params.id);
+    if (!a) return res.status(404).json({ error: "not_found" });
+    // Shut it out first: if authentik fails below, the appliance is already locked out and Remove can be pressed again.
+    await d.appliances.revoke(a.id);
+    for (const r of await d.regs.list()) if (r.applianceId === a.id) await d.regs.remove(r.slug);
+    // Its id is never used again, so neither are the restrictions kept under it.
+    for (const { key } of await d.db.listState("access:")) if (key.endsWith(`-${a.id}`)) await d.db.deleteState(key);
+    await d.appliances.delete(a.id);
+    d.audit.emit({ type: "vibe.auth.settings.changed", at: new Date().toISOString(), what: "appliance_removed", appliance: a.name, appliance_id: a.id, actor: actor(req) });
+    res.json({ ok: true });
   });
 
   api.get("/registrations", async (_req, res) => res.json(await d.regs.list()));

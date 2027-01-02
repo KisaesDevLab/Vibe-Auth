@@ -1,11 +1,11 @@
-import express, { type Request, type RequestHandler } from "express";
+import express, { type Request } from "express";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { timingSafeEqual } from "node:crypto";
 import { AppAccess } from "./access.js";
 import { catchAsync, jsonErrors } from "./async-routes.js";
 import { buildAdmin } from "./admin.js";
+import { Appliances } from "./appliances.js";
 import { BrokerAudit, startEventForwarder } from "./audit.js";
 import { Authentik } from "./authentik.js";
 import { bootstrapAuthentik, type BootstrapResult, ensureBaseUrl } from "./bootstrap.js";
@@ -15,7 +15,8 @@ import { EmailConfig } from "./email.js";
 import { healthPaths, healthReport } from "./health.js";
 import { createLogger } from "./log.js";
 import { MfaMethods } from "./mfa.js";
-import { NotFound, registrationInput, Registrations } from "./registrations.js";
+import { registrationApi, toEnvFile } from "./registration-api.js";
+import { Registrations } from "./registrations.js";
 import { Setup, setupDonePage, setupPage } from "./setup.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -52,6 +53,7 @@ export async function main(): Promise<void> {
   };
   const access = new AppAccess(ak, db, requireBoot, log);
   const regs = new Registrations(() => cfg, ak, db, requireBoot, access);
+  const appliances = new Appliances(db);
 
   const app = catchAsync(express());
   app.set("trust proxy", true);
@@ -65,73 +67,23 @@ export async function main(): Promise<void> {
   });
   app.get([`${base}/version`, "/version"], (_req, res) => res.json({ version: cfg.VIBE_AUTH_VERSION, authentik: boot?.version ?? null, routing: cfg.VIBE_AUTH_ROUTING, publicBase: cfg.authentikPublicBase }));
 
-  // ---- console-token protected registration API (§2.3)
-  const requireConsole: RequestHandler = (req, res, next) => {
-    const h = req.headers.authorization ?? "";
-    const token = h.startsWith("Bearer ") ? h.slice(7) : "";
-    const a = Buffer.from(token);
-    const b = Buffer.from(cfg.VIBE_AUTH_CONSOLE_TOKEN);
-    if (!token || a.length !== b.length || !timingSafeEqual(a, b)) return res.status(401).json({ error: "unauthorized" });
-    if (!boot) return res.status(503).json({ error: "authentik_not_ready", bootError });
-    next();
-  };
-  const consoleApi = catchAsync(express.Router());
-  consoleApi.use(express.json());
-  // Only the registration/rebase/setup-token surface is console-token protected; the
-  // setup wizard, health, version and admin console share the same base path.
-  consoleApi.use(["/registrations", "/rebase", "/setup/token"], requireConsole);
-  consoleApi.get("/registrations", async (_req, res) => res.json(await regs.list()));
-  consoleApi.get("/registrations/verify", async (_req, res) => res.json(await regs.verify()));
-  consoleApi.post("/registrations", async (req, res) => {
-    const parsed = registrationInput.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: "validation_failed", issues: parsed.error.issues });
-    const r = await regs.upsert(parsed.data);
-    audit.emit({ type: `vibe.auth.registration.${r.created ? "created" : "updated"}` as never, at: new Date().toISOString(), slug: r.registration.slug, action: r.created ? "create" : "update", actor: "console" });
-    res.status(r.created ? 201 : 200).json({ registration: r.registration, env: r.env, envFile: toEnvFile(r.env) });
+  // ---- registration API (§2.3), for this appliance's console and for connected appliances
+  const { router: consoleApi, requireConsole } = registrationApi({
+    consoleToken: () => cfg.VIBE_AUTH_CONSOLE_TOKEN,
+    notReady: () => (boot ? null : { bootError }),
+    regs,
+    appliances,
+    access,
+    audit,
+    about: () => ({ address: cfg.brokerPublicBase, brand: cfg.VIBE_AUTH_BRAND_NAME, version: cfg.VIBE_AUTH_VERSION }),
   });
-  consoleApi.get("/registrations/:slug", async (req, res) => {
-    const r = await regs.get(req.params.slug);
-    if (!r) return res.status(404).json({ error: "not_found" });
-    const reveal = req.query.reveal === "1";
-    const env = regs.envBlock(r, reveal ? ((await regs.secret(r.slug)) ?? undefined) : undefined);
-    res.json({ registration: r, env, envFile: toEnvFile(env) });
-  });
-  consoleApi.post("/registrations/:slug/rotate", async (req, res) => {
-    try {
-      const r = await regs.rotate(req.params.slug);
-      audit.emit({ type: "vibe.auth.registration.rotated" as never, at: new Date().toISOString(), slug: r.registration.slug, action: "rotate", actor: "console" });
-      res.json({ registration: r.registration, env: r.env, envFile: toEnvFile(r.env) });
-    } catch (e) {
-      if (e instanceof NotFound) return res.status(404).json({ error: "not_found" });
-      throw e;
-    }
-  });
-  // Per-product sign-in restriction (same switch as the admin console's Products page; users are ticked there).
-  consoleApi.get("/registrations/:slug/access", async (req, res) => {
-    if (!(await regs.get(req.params.slug))) return res.status(404).json({ error: "not_found" });
-    res.json(await access.get(req.params.slug));
-  });
-  consoleApi.put("/registrations/:slug/access", async (req, res) => {
-    const b = req.body as { restricted?: boolean; seed?: "everyone" | "none" };
-    const reg = await regs.get(req.params.slug);
-    if (!reg) return res.status(404).json({ error: "not_found" });
-    if (typeof b.restricted !== "boolean") return res.status(400).json({ error: "restricted (boolean) required" });
-    try {
-      const r = await access.set(reg, b.restricted, "console", b.seed === "everyone" ? "everyone" : "none");
-      audit.emit({ type: "vibe.auth.settings.changed", at: new Date().toISOString(), what: b.restricted ? "app_access_restricted" : "app_access_opened", slug: reg.slug, seeded: r.seeded, actor: "console" });
-      res.json({ ok: true, restricted: b.restricted, seeded: r.seeded });
-    } catch (e) {
-      res.status(400).json({ error: (e as Error).message });
-    }
-  });
-  consoleApi.delete("/registrations/:slug", async (req, res) => {
-    const ok = await regs.remove(req.params.slug);
-    if (ok) audit.emit({ type: "vibe.auth.registration.deleted" as never, at: new Date().toISOString(), slug: req.params.slug, action: "delete", actor: "console" });
-    res.status(ok ? 200 : 404).json({ ok });
-  });
+  // Moving Vibe Auth and reading its setup token stay with this appliance's console. The setup
+  // wizard, health, version and admin console share the same base path and are not covered here.
+  consoleApi.use(["/rebase", "/setup/token"], requireConsole);
   consoleApi.post("/rebase", async (req, res) => {
     const b = req.body as { host?: string; routing?: BrokerConfig["VIBE_AUTH_ROUTING"]; scheme?: BrokerConfig["VIBE_AUTH_SCHEME"]; publicUrl?: string | null; products?: Record<string, string> };
     const patch = { host: b.host, routing: b.routing, scheme: b.scheme, publicUrl: b.publicUrl };
+    const before = cfg.brokerPublicBase;
     const hasPatch = Object.values(patch).some((v) => v !== undefined);
     if (hasPatch) {
       cfg = rebaseConfig(cfg, patch);
@@ -140,7 +92,11 @@ export async function main(): Promise<void> {
     }
     const out = await regs.rebase(b.products ?? {});
     audit.emit({ type: "vibe.auth.registration.rebased" as never, at: new Date().toISOString(), action: "rebase", actor: "console", host: cfg.VIBE_AUTH_HOST, routing: cfg.VIBE_AUTH_ROUTING, count: out.length });
-    res.json({ publicBase: cfg.authentikPublicBase, internalBase: cfg.authentikInternalBase, products: out.map((o) => ({ slug: o.slug, env: o.env, envFile: toEnvFile(o.env) })) });
+    // Products on other appliances are not the caller's to re-render. Those appliances still hold the
+    // old address after a move; name them so the caller can say they must be connected again.
+    const elsewhere = new Set(out.map((o) => o.applianceId).filter(Boolean));
+    const reconnect = hasPatch && cfg.brokerPublicBase !== before ? (await appliances.list()).filter((a) => elsewhere.has(a.id)).map((a) => a.name) : [];
+    res.json({ publicBase: cfg.authentikPublicBase, internalBase: cfg.authentikInternalBase, reconnect, products: out.filter((o) => !o.applianceId).map((o) => ({ slug: o.slug, env: o.env, envFile: toEnvFile(o.env) })) });
   });
   consoleApi.get("/setup/token", async (_req, res) => res.json({ token: await setup.tokenForConsole(), state: await setup.state() }));
   app.use(base, consoleApi);
@@ -201,7 +157,7 @@ export async function main(): Promise<void> {
         await regs.repairScopeMappings().then((r) => r.length && log.warn("repaired scope mappings on registered providers", { slugs: r }), (e: Error) => log.warn("could not check provider scope mappings", { error: e.message }));
         // Re-assert per-product access: bindings deleted by hand in authentik would otherwise leave a restricted product open.
         for (const r of await regs.list()) await access.sync(r).catch((e: Error) => log.warn("could not sync product access", { slug: r.slug, error: e.message }));
-        const admin = await buildAdmin({ cfg: () => cfg, db, ak, boot: () => boot!, regs, audit, setup, email, mfa, access, log });
+        const admin = await buildAdmin({ cfg: () => cfg, db, ak, boot: () => boot!, regs, audit, setup, email, mfa, access, appliances, log });
         adminRouter = admin.router;
         await admin.ready();
         stopForwarder = startEventForwarder(cfg, ak, db, audit, log);
@@ -224,13 +180,6 @@ export async function main(): Promise<void> {
   };
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
-}
-
-export function toEnvFile(env: object): string {
-  return Object.entries(env as Record<string, string | undefined>)
-    .filter(([, v]) => v !== undefined)
-    .map(([k, v]) => `${k}=${v}`)
-    .join("\n");
 }
 
 const entry = process.argv[1] ? fileURLToPath(import.meta.url) === process.argv[1].replace(/\\/g, "/") || process.argv[1].endsWith("server.js") || process.argv[1].endsWith("server.ts") : false;

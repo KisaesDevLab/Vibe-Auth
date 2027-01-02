@@ -68,6 +68,7 @@ type Access = {
   apps: Array<{ slug: string; displayName: string; restricted: boolean; registered: boolean; members: number }>;
   users: Array<{ pk: number; apps: string[]; admin: boolean }>;
 };
+type Appliance = { id: string; name: string; connected: boolean; codeExpiresAt: string | null; connectedAt: string | null; lastSeenAt: string | null; apps: Array<{ slug: string; name: string; baseUrl: string }> };
 type Verify = { slug: string; ok: boolean; problems: string[]; issuer: string };
 type Source = { slug: string; name: string; enabled: boolean; type?: string; callbackUrl: string };
 type Audit = { type: string; at: string; [k: string]: unknown };
@@ -77,6 +78,7 @@ const PAGES = [
   ["overview", "Overview"],
   ["users", "Users"],
   ["products", "Products"],
+  ["appliances", "Appliances"],
   ["sources", "Identity sources"],
   ["email", "Email"],
   ["mfa", "MFA methods"],
@@ -380,6 +382,101 @@ function ProductsPage() {
   );
 }
 
+function AppliancesPage() {
+  const { data: list, error, reload } = useLoad(() => api<Appliance[]>("/appliances"));
+  const [made, setMade] = useState<{ name: string; code: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const run = async (key: string, fn: () => Promise<void>) => {
+    setBusy(key);
+    setProblem(null);
+    try {
+      await fn();
+      reload();
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const show = (r: { appliance: { name: string }; code: string }) => {
+    setCopied(false);
+    setMade({ name: r.appliance.name, code: r.code });
+  };
+  const create = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const name = new FormData(form).get("name");
+    void run("new", async () => {
+      show(await api<{ appliance: { name: string }; code: string }>("/appliances", { method: "POST", body: JSON.stringify({ name }) }));
+      form.reset();
+    });
+  };
+  // The clipboard is not available on a plain http address (LAN mode); the box below is selected instead.
+  const copy = async () => {
+    const box = document.getElementById("connection-code") as HTMLTextAreaElement | null;
+    box?.select();
+    try {
+      await navigator.clipboard.writeText(made!.code);
+      setCopied(true);
+    } catch {
+      if (document.execCommand("copy")) setCopied(true);
+    }
+  };
+  if (error) return <p role="alert">{error}</p>;
+  return (
+    <>
+      <div className="card">
+        <h2>Connect another appliance</h2>
+        <p className="muted">Apps on another Vibe Appliance can use this Vibe Auth for sign-in. Make a code here, then paste it on that appliance's admin page under Single sign-on.</p>
+        <form onSubmit={create} className="row" style={{ alignItems: "end" }}>
+          <label>Name of the other appliance<input name="name" required maxLength={40} placeholder="Front office server" /></label>
+          <button className="primary" type="submit" disabled={busy !== null}>{busy === "new" ? "Making…" : "Make a connection code"}</button>
+        </form>
+        {problem && <p role="alert">{problem}</p>}
+        {made && (
+          <div role="status">
+            <h3 style={{ fontSize: ".95rem", marginBottom: ".4rem" }}>Connection code for {made.name}</h3>
+            <textarea id="connection-code" readOnly rows={3} value={made.code} aria-label={`Connection code for ${made.name}`} onFocus={(e) => e.currentTarget.select()} style={{ width: "100%", font: "inherit", fontFamily: "ui-monospace, monospace", fontSize: ".85rem", padding: ".5rem", borderRadius: 6, border: "1px solid var(--line)", background: "transparent", color: "inherit" }} />
+            <div className="row">
+              <button onClick={() => void copy()}>{copied ? "Copied" : "Copy"}</button>
+              <button onClick={() => setMade(null)}>Done</button>
+              <span className="muted">Paste it on the other appliance within 1 hour. It works once, and is not shown again.</span>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="card">
+        <h2>Connected appliances</h2>
+        {!list ? <p>Loading…</p> : list.length === 0 ? <p className="muted">None yet.</p> : (
+          <table>
+            <thead><tr><th>Appliance</th><th>Apps</th><th>Last contact</th><th /></tr></thead>
+            <tbody>
+              {list.map((a) => (
+                <tr key={a.id}>
+                  <td>
+                    {a.name}<br />
+                    <span className={`pill ${a.connected ? "ok" : ""}`}>{a.connected ? "connected" : a.codeExpiresAt ? "waiting for its code" : "not connected"}</span>
+                  </td>
+                  <td>{a.apps.length === 0 ? <span className="muted">none yet</span> : a.apps.map((x) => <div key={x.slug}>{x.name} <code>{x.baseUrl}</code></div>)}</td>
+                  <td className="muted">{a.lastSeenAt ? new Date(a.lastSeenAt).toLocaleString() : "never"}</td>
+                  <td>
+                    <div className="row">
+                      <button disabled={busy !== null} title="Connect this appliance again, for example after this Vibe Auth's address changed. Its apps and who can use them are kept." onClick={() => void run(a.id, async () => show(await api<{ appliance: { name: string }; code: string }>(`/appliances/${a.id}/code`, { method: "POST" })))}>New code</button>
+                      <button className="danger" disabled={busy !== null} onClick={() => window.confirm(`Remove ${a.name}?\n\nRemove stops sign-in with Vibe Auth on that appliance. Its apps go back to their own passwords. Its lists of who can sign in are deleted too.`) && void run(a.id, async () => { await api(`/appliances/${a.id}`, { method: "DELETE" }); setMade(null); })}>{busy === a.id ? "Working…" : "Remove"}</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
+  );
+}
+
 function SourcesPage() {
   const { data: sources, error, reload } = useLoad(() => api<Source[]>("/sources"));
   const [type, setType] = useState<"entra" | "google">("entra");
@@ -615,6 +712,7 @@ function App() {
         {page === "overview" && <OverviewPage />}
         {page === "users" && <UsersPage />}
         {page === "products" && <ProductsPage />}
+        {page === "appliances" && <AppliancesPage />}
         {page === "sources" && <SourcesPage />}
         {page === "email" && <EmailPage />}
         {page === "mfa" && <MfaPage />}

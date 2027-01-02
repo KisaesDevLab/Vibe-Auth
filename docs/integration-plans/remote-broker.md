@@ -1,6 +1,21 @@
 # Products on a different box from Vibe Auth (remote broker)
 
-Status: **not supported today**; this is the gap analysis and the design to close it. Nothing in the per-product plans changes because of it: the product-side contract (`VIBE_OIDC_*` env, `/auth/*` routes, back-channel endpoint) is already location-agnostic. All the work is in the appliance's `lib/identity.sh`, the console's Identity panel, and two small broker changes.
+Status: **built** in broker 1.0.32 and the Vibe Appliance release that followed it (owner 2027-01-02). The section below is how it works; the gap analysis after it is kept for history, and where the two differ this section is right.
+
+## As built
+
+1. In Vibe Auth's admin console, **Appliances → Make a connection code**. The code is `VA1.<base64url of this Vibe Auth's address>.<secret>`, works once, for one hour.
+2. On the other appliance's admin page, **Single sign-on → On another appliance**, paste it (or `sudo vibe identity connect`, code on stdin). `POST /appliances/connect` swaps it for a permanent token.
+3. Register each app there as usual. Nobody's sign-in changes until its mode is set.
+
+- **Tokens per appliance**, stored hashed (`vibe_broker_appliances`). A token reaches `/registrations*` and `/appliances/self` only; `/rebase` and `/setup/token` answer 403.
+- **The same product on several appliances** (owner: allow both). A connected appliance's registration is keyed `<product>-<appliance id>`: its own authentik application, client, issuer and access group, and "MyBooks (Front office)" as its name. The API shows each caller only its own, under the plain product slug. This appliance's own products keep the plain key, so nothing changes for them.
+- `internalUrl` is ignored and `VIBE_OIDC_INTERNAL_BASE` is blank for them: discovery, tokens and back-channel sign-out all use public addresses. If this Vibe Auth cannot open the app's address, signing out of Vibe Auth does not end that app's session at once.
+- The edge gate is refused (`edge_gate_local_only`): it is a Caddy asking its own authentik.
+- **Disconnect** (from the appliance) drops its registrations and token and keeps its row, so connecting again under the same name keeps its id and its "who can sign in" restrictions. **Remove** (here) locks it out first, then deletes its registrations, restrictions and row.
+- **If Vibe Auth's own address changes**, connected appliances still hold the old one. `/rebase` names them in `reconnect`; choose **New code** next to each and paste it there.
+
+## Gap analysis (2026-09-17, before it was built)
 
 ## What breaks today, with the anchors
 

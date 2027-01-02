@@ -75,6 +75,21 @@ export class Db {
       rotated_at TIMESTAMPTZ
     )`);
     await this.query(`ALTER TABLE vibe_broker_registrations ADD COLUMN IF NOT EXISTS internal_url TEXT`);
+    // 1.0.32: products on other appliances. appliance_id NULL = this appliance's own product.
+    await this.query(`ALTER TABLE vibe_broker_registrations ADD COLUMN IF NOT EXISTS appliance_id TEXT`);
+    await this.query(`ALTER TABLE vibe_broker_registrations ADD COLUMN IF NOT EXISTS product_slug TEXT`);
+    await this.query(`CREATE TABLE IF NOT EXISTS vibe_broker_appliances (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      code_hash TEXT,
+      code_expires_at TIMESTAMPTZ,
+      token_hash TEXT UNIQUE,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      connected_at TIMESTAMPTZ,
+      last_seen_at TIMESTAMPTZ
+    )`);
+    await this.query(`CREATE UNIQUE INDEX IF NOT EXISTS vibe_broker_appliances_name_idx ON vibe_broker_appliances (lower(name))`);
     await this.query(`CREATE TABLE IF NOT EXISTS vibe_broker_state (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
     await this.query(`CREATE TABLE IF NOT EXISTS vibe_broker_audit (id BIGSERIAL PRIMARY KEY, at TIMESTAMPTZ NOT NULL, type TEXT NOT NULL, payload JSONB NOT NULL)`);
     await this.query(`CREATE INDEX IF NOT EXISTS vibe_broker_audit_at_idx ON vibe_broker_audit (at DESC)`);
