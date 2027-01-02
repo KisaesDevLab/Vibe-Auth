@@ -30,7 +30,12 @@ export const registrationInput = z.object({
 export type RegistrationInput = z.infer<typeof registrationInput>;
 
 export interface Registration {
+  /** Unique key: the product's slug, or registrationSlug() for a product on another appliance. */
   slug: string;
+  /** The product's own slug, e.g. "vibe-mybooks". */
+  productSlug: string;
+  /** The connected appliance the product runs on; null for this appliance. */
+  applianceId: string | null;
   displayName: string;
   baseUrl: string;
   internalUrl: string | null;
@@ -56,9 +61,17 @@ export interface EnvBlock {
   VIBE_OIDC_IDP_NAME: string;
 }
 
+/**
+ * A product on another appliance gets its own registration, application and access group, so the same
+ * product can run on several appliances side by side (owner 2027-01-02: allow both).
+ */
+export const registrationSlug = (productSlug: string, applianceId?: string | null) => (applianceId ? `${productSlug}-${applianceId}` : productSlug);
+
 function rowToReg(r: Row): Registration {
   return {
     slug: String(r.slug),
+    productSlug: String(r.product_slug ?? r.slug),
+    applianceId: r.appliance_id == null ? null : String(r.appliance_id),
     displayName: String(r.display_name),
     baseUrl: String(r.base_url),
     internalUrl: r.internal_url == null ? null : String(r.internal_url),
@@ -96,7 +109,8 @@ export class Registrations {
       VIBE_OIDC_ISSUER: this.issuerFor(reg.slug),
       // Origin only: the client rewrites scheme+host of the public issuer (whose path already
       // carries /auth/...), so the internal base must not repeat the subpath.
-      VIBE_OIDC_INTERNAL_BASE: c.VIBE_AUTH_AUTHENTIK_INTERNAL.replace(/\/+$/, ""),
+      // Another appliance cannot reach this container network: blank, so it uses the public issuer.
+      VIBE_OIDC_INTERNAL_BASE: reg.applianceId ? "" : c.VIBE_AUTH_AUTHENTIK_INTERNAL.replace(/\/+$/, ""),
       VIBE_OIDC_CLIENT_ID: reg.clientId,
       ...(secret ? { VIBE_OIDC_CLIENT_SECRET: secret } : {}),
       VIBE_OIDC_PUBLIC_URL: reg.baseUrl,
@@ -150,16 +164,24 @@ export class Registrations {
     return r[0] ? this.db.unwrap(String(r[0].client_secret_enc)) : null;
   }
 
-  /** Create or update (idempotent on slug). Returns the env block INCLUDING the secret. */
-  async upsert(input: RegistrationInput): Promise<{ registration: Registration; env: EnvBlock; created: boolean }> {
-    const existing = await this.get(input.slug);
-    const clientId = existing?.clientId ?? `vibe-${input.slug}-${randomBytes(6).toString("hex")}`;
-    const secret = existing ? (await this.secret(input.slug))! : randomBytes(32).toString("base64url");
+  /**
+   * Create or update (idempotent on slug). Returns the env block INCLUDING the secret.
+   * `owner`: the connected appliance the product runs on; omitted for this appliance's own products.
+   */
+  async upsert(input: RegistrationInput, owner?: { id: string; name: string }): Promise<{ registration: Registration; env: EnvBlock; created: boolean }> {
+    const slug = registrationSlug(input.slug, owner?.id);
+    const existing = await this.get(slug);
+    if (existing && existing.applianceId !== (owner?.id ?? null)) throw new Error(`registration ${slug} belongs to another appliance`);
+    const clientId = existing?.clientId ?? `vibe-${slug}-${randomBytes(6).toString("hex")}`;
+    const secret = existing ? (await this.secret(slug))! : randomBytes(32).toString("base64url");
     const reg: Registration = {
-      slug: input.slug,
-      displayName: input.displayName,
+      slug,
+      productSlug: input.slug,
+      applianceId: owner?.id ?? null,
+      displayName: owner ? `${input.displayName} (${owner.name})` : input.displayName,
       baseUrl: input.baseUrl,
-      internalUrl: input.internalUrl ?? existing?.internalUrl ?? null,
+      // A container name on another appliance means nothing here; sign-out goes to its public address.
+      internalUrl: owner ? null : (input.internalUrl ?? existing?.internalUrl ?? null),
       clientId,
       redirectPaths: input.redirectPaths,
       logoutPaths: input.logoutPaths,
@@ -197,12 +219,12 @@ export class Registrations {
     await this.access?.sync(reg);
 
     await this.db.query(
-      `INSERT INTO vibe_broker_registrations (slug, display_name, base_url, internal_url, client_id, client_secret_enc, redirect_paths, logout_paths, public_paths, edge_gate, provider_pk, application_slug, status, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11,$12,'active',now())
+      `INSERT INTO vibe_broker_registrations (slug, display_name, base_url, internal_url, client_id, client_secret_enc, redirect_paths, logout_paths, public_paths, edge_gate, provider_pk, application_slug, appliance_id, product_slug, status, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10,$11,$12,$13,$14,'active',now())
        ON CONFLICT (slug) DO UPDATE SET display_name = EXCLUDED.display_name, base_url = EXCLUDED.base_url, internal_url = EXCLUDED.internal_url, redirect_paths = EXCLUDED.redirect_paths,
          logout_paths = EXCLUDED.logout_paths, public_paths = EXCLUDED.public_paths, edge_gate = EXCLUDED.edge_gate, provider_pk = EXCLUDED.provider_pk,
          application_slug = EXCLUDED.application_slug, status = 'active', updated_at = now()`,
-      [reg.slug, reg.displayName, reg.baseUrl, reg.internalUrl, reg.clientId, this.db.wrap(secret), JSON.stringify(reg.redirectPaths), JSON.stringify(reg.logoutPaths), JSON.stringify(reg.publicPaths), reg.edgeGate, reg.providerPk, reg.applicationSlug],
+      [reg.slug, reg.displayName, reg.baseUrl, reg.internalUrl, reg.clientId, this.db.wrap(secret), JSON.stringify(reg.redirectPaths), JSON.stringify(reg.logoutPaths), JSON.stringify(reg.publicPaths), reg.edgeGate, reg.providerPk, reg.applicationSlug, reg.applianceId, reg.productSlug],
     );
     return { registration: (await this.get(reg.slug))!, env: this.envBlock(reg, secret), created: !existing };
   }
@@ -278,24 +300,24 @@ export class Registrations {
   }
 
   /** Re-derive redirect URIs / launch URLs after a host, routing or base-URL change (D9, §2.3 item 7). */
-  async rebase(products: Record<string, string> = {}): Promise<Array<{ slug: string; env: EnvBlock }>> {
-    const out: Array<{ slug: string; env: EnvBlock }> = [];
+  async rebase(products: Record<string, string> = {}): Promise<Array<{ slug: string; applianceId: string | null; env: EnvBlock }>> {
+    const out: Array<{ slug: string; applianceId: string | null; env: EnvBlock }> = [];
     for (const reg of await this.list()) {
       const baseUrl = products[reg.slug] ? products[reg.slug]!.replace(/\/+$/, "") : reg.baseUrl;
       const next = { ...reg, baseUrl };
       if (reg.providerPk) await this.ak.patchProvider(reg.providerPk, this.providerBody(next));
       if (reg.applicationSlug) await this.ak.patchApplication(reg.applicationSlug, { meta_launch_url: baseUrl + "/" });
       await this.db.query("UPDATE vibe_broker_registrations SET base_url = $2, updated_at = now() WHERE slug = $1", [reg.slug, baseUrl]);
-      out.push({ slug: reg.slug, env: this.envBlock(next) });
+      out.push({ slug: reg.slug, applianceId: reg.applianceId, env: this.envBlock(next) });
     }
     return out;
   }
 
   /** §2.5: after restore or at any time, confirm each registration is consistent in authentik and discoverable. */
-  async verify(fetchImpl: typeof fetch = fetch): Promise<Array<{ slug: string; ok: boolean; problems: string[]; issuer: string }>> {
+  async verify(fetchImpl: typeof fetch = fetch, only: (reg: Registration) => boolean = () => true): Promise<Array<{ slug: string; ok: boolean; problems: string[]; issuer: string }>> {
     const c = this.cfg();
     const results: Array<{ slug: string; ok: boolean; problems: string[]; issuer: string }> = [];
-    for (const reg of await this.list()) {
+    for (const reg of (await this.list()).filter(only)) {
       const problems: string[] = [];
       const issuer = this.issuerFor(reg.slug);
       const provider = reg.providerPk ? await this.ak.provider(reg.providerPk).catch(() => null) : null;

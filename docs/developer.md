@@ -78,6 +78,10 @@ A product is open to every firm user until an administrator marks it *restricted
 | `PUT /api/admin/users/:pk/apps` | `{apps: string[]}` exact set among registered products; returns `{added, removed, revoked, sessionsEnded}` |
 | `DELETE /api/admin/access/:slug` | forget the restriction of an unregistered product |
 | `GET\|PUT /registrations/:slug/access` | the same switch for the Appliance console (console token) |
+| `GET\|POST /api/admin/appliances` | list connected appliances / make a connection code `{name}` (1.0.32) |
+| `POST /api/admin/appliances/:id/code`, `DELETE /api/admin/appliances/:id` | a new code for it / lock it out and delete its registrations |
+| `POST /appliances/connect` | another appliance swaps `{code}` for its token; `/registrations*` then shows it only its own products ([remote-broker.md](integration-plans/remote-broker.md)) |
+| `GET\|DELETE /appliances/self` | that appliance checks or ends its connection (its token) |
 
 ## Blueprints (`deploy/blueprints`)
 `10-vibe-groups.yaml` (five groups), `20-vibe-flows.yaml` (recovery flow; MFA-required authentication flow with TOTP/WebAuthn/static enrolment; brand flow bindings). The MFA validation stage and the recovery email stage are `state: created` so the broker's runtime patches (`not_configured_action`; SMTP settings) are not reverted by the hourly reconcile.

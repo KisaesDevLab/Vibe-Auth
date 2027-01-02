@@ -260,8 +260,8 @@ async function main() {
   check("broker /health ok at the root of the auth host", health.status === 200 && health.body.ok === true, JSON.stringify(health.body));
   const version = await json(`${BROKER}/version`);
   check("/version: authentik public base is {origin}/auth (subpath routing from the Appliance origin)", version.body.publicBase === AK && version.body.routing === "subpath", JSON.stringify(version.body));
-  const stray = await fetch(`${BROKER}/vibe-auth/health`);
-  check("nothing is served under a /vibe-auth prefix", stray.status === 404, `status ${stray.status}`);
+  const stray = await fetch(`${BROKER}/vibe-auth/version`);
+  check("nothing but /health (1.0.31) is served under a /vibe-auth prefix", stray.status === 404, `status ${stray.status}`);
 
   // 2. setup wizard
   const before = await json(`${BROKER}/setup/token`, { headers: consoleHeaders });
